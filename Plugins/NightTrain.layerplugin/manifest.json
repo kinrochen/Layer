@@ -1,0 +1,13 @@
+{
+  "id": "studio.chen.night-train",
+  "name": "夜班列车",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "stateVersion": 1,
+  "size": { "width": 516, "height": 382, "minWidth": 344, "minHeight": 310 },
+  "permissions": [],
+  "defaults": {
+    "settings": { "line": "coast", "minutes": 25, "clock": true },
+    "data": { "task": "", "ride": null, "tickets": [], "count": 0 }
+  }
+}

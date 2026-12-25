@@ -1,0 +1,264 @@
+import AppKit
+import LayerCore
+import SwiftUI
+import UniformTypeIdentifiers
+
+@MainActor
+enum Exchange {
+    struct Hint {
+        var detail: String
+        var valid: Bool
+    }
+    static let urlName = NSPasteboard.PasteboardType("public.url-name")
+    static let webNames = NSPasteboard.PasteboardType("WebURLsWithTitlesPboardType")
+    static let jpg = NSPasteboard.PasteboardType(UTType.jpeg.identifier)
+    static let heic = NSPasteboard.PasteboardType(UTType.heic.identifier)
+    static let bmp = NSPasteboard.PasteboardType(UTType.bmp.identifier)
+    static let gif = NSPasteboard.PasteboardType(UTType.gif.identifier)
+    static let bitmapTypes: [NSPasteboard.PasteboardType] = [
+        .png, jpg, heic, .tiff, bmp, gif, .init(UTType.webP.identifier)
+    ]
+    static let accepted: [NSPasteboard.PasteboardType] = [.fileURL] + bitmapTypes + [.URL, webNames, .string, .rtf]
+    static let registration = accepted + [.init("public.data"), .init("public.item"), .init("com.apple.filepromise")]
+    /// Some browser address fields only allow a link operation. Inspect types alone until mouse-up.
+    static func operation(for sender: NSDraggingInfo) -> NSDragOperation {
+        let mask = sender.draggingSourceOperationMask
+        if mask.contains(.copy) { return .copy }
+        guard mask.contains(.link), let items = sender.draggingPasteboard.pasteboardItems,
+            !items.isEmpty, items.count <= Limits.count,
+            items.allSatisfy({ $0.types.contains(.URL) || $0.types.contains(webNames) || $0.types.contains(.fileURL) })
+        else { return [] }
+        return .link
+    }
+    static func hint(_ board: NSPasteboard) -> Hint {
+        guard let objects = board.pasteboardItems, !objects.isEmpty else { return Hint(detail: "请改用粘贴或选择文件", valid: false) }
+        guard objects.count <= Limits.count else { return Hint(detail: "每批最多 50 项", valid: false) }
+        var kinds = Set<String>()
+        for item in objects {
+            if item.types.contains(.fileURL) {
+                kinds.insert("个文件")
+            } else if item.types.contains(.URL) && (item.types.contains(urlName) || item.types.contains(webNames)) {
+                kinds.insert("个网址")
+            } else if item.types.contains(where: bitmapTypes.contains) {
+                kinds.insert("张图片")
+            } else if item.types.contains(.URL) || item.types.contains(webNames) {
+                kinds.insert("个网址")
+            } else if item.types.contains(.string) || item.types.contains(.rtf) {
+                kinds.insert("段文字")
+            } else {
+                kinds.insert("项待检查")
+            }
+        }
+        if kinds == ["项待检查"] { return Hint(detail: "暂不支持，请选择原文件", valid: false) }
+        return Hint(detail: "\(objects.count) " + (kinds.count == 1 ? kinds.first! : "项资料"), valid: true)
+    }
+
+    /// Materialize representations only on a drop or explicit paste, never on a hover.
+    static func read(_ board: NSPasteboard) throws -> [Incoming] {
+        guard let values = board.pasteboardItems, !values.isEmpty else { throw LayerError("没有可放入的内容，请复制图片、网址或文字。") }
+        guard values.count <= Limits.count else { throw LayerError("一次最多放入 50 项。本批未保存。") }
+        let fileCount = values.filter { $0.types.contains(.fileURL) }.count
+        // Reading NSURL representations obtains the sandbox extensions. Never offset subsequent
+        // files by a position when one provider returned a broken representation.
+        let urls =
+            fileCount > 0
+            ? (board.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]) ?? [] : []
+        var index = 0
+        return values.map { value in
+            let types = Set(value.types)
+            if types.contains(.fileURL) {
+                defer { index += 1 }
+                if urls.count == fileCount, urls.indices.contains(index) { return .file(urls[index]) }
+                if let string = value.string(forType: .fileURL), let url = URL(string: string), url.isFileURL {
+                    return .file(url)
+                }
+                return .unsupported("文件地址无效，请选择原文件。")
+            }
+            let meta = types.contains(webNames) ? (value.propertyList(forType: webNames) as? [[String]]) : nil
+            let address = value.string(forType: .URL) ?? meta?.first?.first
+            var title = value.string(forType: urlName)
+            if title == nil, let meta, meta.count > 1 { title = meta[1].first }
+            let plain = types.contains(.string) ? value.string(forType: .string) : nil
+            let webpage = address.flatMap { Addresses.web($0) != nil ? $0 : nil }
+            let isIllustration =
+                types.contains(.init("public.html"))
+                && (value.string(forType: .html)?.lowercased().contains("<img") == true)
+            if let web = webpage, !isIllustration, (title != nil || meta != nil),
+                plain == nil || plain == web || plain == title
+            {
+                return .web(web, title: title)
+            }
+            if let type = bitmapTypes.first(where: types.contains), let data = value.data(forType: type), !data.isEmpty {
+                return .bitmap(data, origin: webpage)
+            }
+            if let text = plain, !text.stripped.isEmpty, (text != address && text != title) { return .text(text) }
+            if let url = address { return .web(url, title: title) }
+            if let text = plain { return .text(text) }
+            if let rtf = value.data(forType: .rtf), let s = NSAttributedString(rtf: rtf, documentAttributes: nil) {
+                return .text(s.string)
+            }
+            return .unsupported("没有可读取的实体内容。请粘贴文字或添加原文件。")
+        }
+    }
+
+    static func copyString(_ value: String, to board: NSPasteboard = .general) throws {
+        guard !value.isEmpty else { throw LayerError("没有可复制的内容。") }
+        board.clearContents()
+        guard board.setString(value, forType: .string) else { throw LayerError("未能写入剪贴板，请再试一次。") }
+    }
+    static func send(_ cards: [Card], paths: LibraryPaths, to board: NSPasteboard = .general) throws {
+        guard !cards.isEmpty else { return }
+        let exchange = try representations(cards, paths: paths, dragging: false)
+        guard !exchange.items.isEmpty else { throw LayerError("没有可复制的内容。") }
+        board.clearContents()
+        guard withExtendedLifetime(exchange.leases, { board.writeObjects(exchange.items) }) else {
+            throw LayerError("未能写入剪贴板，请再试一次。")
+        }
+    }
+
+    struct Payload {
+        var items: [NSPasteboardItem] = []
+        var leases: [FileLease] = []
+    }
+    static func representations(_ cards: [Card], paths: LibraryPaths, dragging: Bool) throws -> Payload {
+        var payload = Payload()
+        if cards.count > 1 && cards.allSatisfy({ !$0.kind.isAttachment }) {
+            let item = NSPasteboardItem()
+            item.setString(cards.map(\.body).joined(separator: "\n\n"), forType: .string)
+            payload.items = [item]
+            return payload
+        }
+        for card in cards {
+            let item = NSPasteboardItem()
+            switch card.kind {
+            case .note, .quote: item.setString(card.body, forType: .string)
+            case .link:
+                item.setString(card.body, forType: .URL)
+                item.setString(card.title, forType: urlName)
+                item.setString(card.body, forType: .string)
+            case .file:
+                guard let lease = References.resolve(card.original) else {
+                    throw LayerError("「\(card.filename)」的原件暂不可用，请重新定位。")
+                }
+                payload.leases.append(lease)
+                item.setString(lease.url.absoluteString, forType: .fileURL)
+            case .image:
+                guard let image = card.image else { throw LayerError("没有找到图片副本。") }
+                let source = paths.url(image)
+                let data = try paths.checkedImage(image)
+                if dragging || cards.count > 1 {
+                    let copy = try paths.transferCopy(image, named: card.filename, data: data)
+                    item.setString(copy.absoluteString, forType: .fileURL)
+                }
+                if cards.count == 1 {
+                    item.setData(data, forType: image.format == "png" ? .png : image.format == "jpg" ? jpg : heic)
+                    if !dragging, image.format != "png",
+                        let converted = Media.thumbnail(source, maxPixels: max(image.pixelWidth, image.pixelHeight))
+                    {
+                        item.setData(try Media.png(converted), forType: .png)
+                    }
+                }
+            }
+            payload.items.append(item)
+        }
+        return payload
+    }
+}
+
+@MainActor
+final class Thumbnails: ObservableObject {
+    static let shared = Thumbnails()
+    @Published private(set) var generation = 0
+    private let images = NSCache<NSString, NSImage>()
+    private var tasks: [String: Task<CGImage?, Never>] = [:]
+    private init() {
+        images.totalCostLimit = 64 * 1024 * 1024
+        images.countLimit = 72
+    }
+    func clear() {
+        FilePreviews.shared.clear()
+        tasks.values.forEach { $0.cancel() }
+        tasks.removeAll()
+        images.removeAllObjects()
+        generation &+= 1
+    }
+    func cached(_ file: ImageFile) -> NSImage? { images.object(forKey: file.hash as NSString) }
+    func load(_ file: ImageFile, in paths: LibraryPaths) async -> NSImage? {
+        if let cached = cached(file) { return cached }
+        let key = file.hash
+        let task: Task<CGImage?, Never>
+        if let existing = tasks[key] {
+            task = existing
+        } else {
+            task = Task.detached(priority: .userInitiated) {
+                guard !Task.isCancelled else { return nil }
+                let preview = paths.thumbnail(file)
+                if FileManager.default.fileExists(atPath: preview.path), let image = Media.thumbnail(preview) {
+                    return image
+                }
+                guard let image = Media.thumbnail(paths.url(file)) else { return nil }
+                if !Task.isCancelled, let data = try? Media.png(image),
+                    FileManager.default.fileExists(atPath: paths.url(file).path)
+                {
+                    try? data.write(to: preview, options: .atomic)
+                }
+                return image
+            }
+            tasks[key] = task
+        }
+        let result = await task.value
+        if tasks[key] == task { tasks[key] = nil }
+        guard let cg = result, !task.isCancelled else { return nil }
+        let image = NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
+        images.setObject(image, forKey: key as NSString, cost: cg.bytesPerRow * cg.height)
+        return image
+    }
+}
+
+struct Photo: View {
+    @ObservedObject private var cache = Thumbnails.shared
+    let file: ImageFile
+    let paths: LibraryPaths
+    var fit = false
+    var fullSize = false
+    @State private var image: NSImage?
+    @State private var failed = false
+    var body: some View {
+        GeometryReader { proxy in
+            ZStack {
+                Ink.weak
+                if let image {
+                    Image(nsImage: image).resizable().interpolation(.high)
+                        .aspectRatio(contentMode: fit ? .fit : .fill)
+                        .frame(width: proxy.size.width, height: proxy.size.height)
+                        .clipped()
+                } else if failed {
+                    Label("副本不可用", systemImage: "exclamationmark.triangle").layerText(12, .medium, Ink.warning)
+                } else {
+                    Image(systemName: "photo").foregroundStyle(Ink.secondary.opacity(0.5))
+                }
+            }.frame(width: proxy.size.width, height: proxy.size.height)
+        }
+        .task(id: file.hash + String(cache.generation)) {
+            failed = false
+            if let cached = Thumbnails.shared.cached(file) {
+                image = cached
+            } else {
+                image = nil
+                let result = await Thumbnails.shared.load(file, in: paths)
+                guard !Task.isCancelled else { return }
+                image = result
+            }
+            failed = image == nil
+            if fullSize, !Task.isCancelled,
+                let cg = await Task.detached(
+                    priority: .userInitiated, operation: { Media.thumbnail(paths.url(file), maxPixels: 3000) }
+                ).value
+            {
+                guard !Task.isCancelled else { return }
+                image = NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
+            }
+        }
+        .onDisappear { image = nil }
+    }
+}

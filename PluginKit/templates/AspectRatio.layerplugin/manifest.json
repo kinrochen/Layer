@@ -1,0 +1,13 @@
+{
+  "id": "example.layer.aspect-ratio",
+  "name": "画幅换算",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "stateVersion": 1,
+  "size": { "width": 320, "height": 208, "minWidth": 240, "minHeight": 196 },
+  "permissions": [],
+  "defaults": {
+    "settings": { "ratio": "16:9" },
+    "data": { "width": 1920 }
+  }
+}

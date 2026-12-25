@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "indentation": { "spaces": 4 },
+  "indentConditionalCompilationBlocks": false,
+  "lineLength": 124,
+  "maximumBlankLines": 1,
+  "multiElementCollectionTrailingCommas": false,
+  "rules": {
+    "DoNotUseSemicolons": true,
+    "OrderedImports": true,
+    "FileScopedDeclarationPrivacy": false,
+    "GroupNumericLiterals": false,
+    "NoAccessLevelOnExtensionDeclaration": false,
+    "OneVariableDeclarationPerLine": false,
+    "OneCasePerLine": false,
+    "ReplaceForEachWithForLoop": false,
+    "UseSynthesizedInitializer": false
+  }
+}

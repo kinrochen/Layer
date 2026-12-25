@@ -1,0 +1,542 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		1A4E00000000000000000002 /* Layer.icns in Resources */ = {
+			isa = PBXBuildFile;
+			fileRef = 1A4E00000000000000000001 /* Layer.icns */;
+		};
+		1A4E00000000000000000004 /* Tide.png in Resources */ = {
+			isa = PBXBuildFile;
+			fileRef = 1A4E00000000000000000003 /* Tide.png */;
+		};
+		1A4E000000000000000000E4 /* Ridge.png in Resources */ = {
+			isa = PBXBuildFile;
+			fileRef = 1A4E000000000000000000E3 /* Ridge.png */;
+		};
+		1A4E00000000000000000006 /* Guide.pdf in Resources */ = {
+			isa = PBXBuildFile;
+			fileRef = 1A4E00000000000000000005 /* Guide.pdf */;
+		};
+		1A4E00000000000000000008 /* LayerCore in Layer */ = {
+			isa = PBXBuildFile;
+			fileRef = 1A4E00000000000000000007 /* libLayerCore.a */;
+		};
+		1A4E0000000000000000000D /* LayerCore in LayerCoreTests */ = {
+			isa = PBXBuildFile;
+			fileRef = 1A4E00000000000000000007 /* libLayerCore.a */;
+		};
+		1A4E000000000000000000F2 /* NightTrain.layerplugin in Resources */ = {
+			isa = PBXBuildFile;
+			fileRef = 1A4E000000000000000000F1 /* NightTrain.layerplugin */;
+		};
+		1A4E000000000000000000F4 /* LayerPluginGuide.md in Resources */ = {
+			isa = PBXBuildFile;
+			fileRef = 1A4E000000000000000000F3 /* LayerPluginGuide.md */;
+		};
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		1A4E0000000000000000000B /* Core proxy for Layer */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 1A4E00000000000000000009 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 1A4E0000000000000000000A;
+			remoteInfo = LayerCore;
+		};
+		1A4E0000000000000000000E /* Core proxy for LayerCoreTests */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 1A4E00000000000000000009 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 1A4E0000000000000000000A;
+			remoteInfo = LayerCore;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXTargetDependency section */
+		1A4E0000000000000000000C /* Core dependency for Layer */ = {
+			isa = PBXTargetDependency;
+			target = 1A4E0000000000000000000A /* LayerCore */;
+			targetProxy = 1A4E0000000000000000000B /* Core proxy for Layer */;
+		};
+		1A4E0000000000000000000F /* Core dependency for LayerCoreTests */ = {
+			isa = PBXTargetDependency;
+			target = 1A4E0000000000000000000A /* LayerCore */;
+			targetProxy = 1A4E0000000000000000000E /* Core proxy for LayerCoreTests */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin PBXFileReference section */
+		1A4E00000000000000000010 /* Layer.app */ = {
+			isa = PBXFileReference;
+			explicitFileType = wrapper.application;
+			includeInIndex = 0;
+			path = Layer.app;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		1A4E00000000000000000007 /* libLayerCore.a */ = {
+			isa = PBXFileReference;
+			explicitFileType = archive.ar;
+			includeInIndex = 0;
+			path = libLayerCore.a;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		1A4E00000000000000000011 /* LayerCoreTests.xctest */ = {
+			isa = PBXFileReference;
+			explicitFileType = wrapper.cfbundle;
+			includeInIndex = 0;
+			path = LayerCoreTests.xctest;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		1A4E00000000000000000001 /* Layer.icns */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = image.icns;
+			path = Layer.icns;
+			sourceTree = "<group>";
+		};
+		1A4E00000000000000000003 /* Tide.png */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = image.png;
+			path = Tide.png;
+			sourceTree = "<group>";
+		};
+		1A4E000000000000000000E3 /* Ridge.png */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = image.png;
+			path = Ridge.png;
+			sourceTree = "<group>";
+		};
+		1A4E00000000000000000005 /* Guide.pdf */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = image.pdf;
+			path = Guide.pdf;
+			sourceTree = "<group>";
+		};
+		1A4E00000000000000000012 /* Info.plist */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.plist.xml;
+			path = Info.plist;
+			sourceTree = "<group>";
+		};
+		1A4E00000000000000000013 /* Layer.entitlements */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.plist.entitlements;
+			path = Layer.entitlements;
+			sourceTree = "<group>";
+		};
+		1A4E00000000000000000014 /* README.md */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = net.daringfireball.markdown;
+			path = README.md;
+			sourceTree = "<group>";
+		};
+		1A4E000000000000000000F1 /* NightTrain.layerplugin */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = folder;
+			path = Plugins/NightTrain.layerplugin;
+			sourceTree = SOURCE_ROOT;
+		};
+		1A4E000000000000000000F3 /* LayerPluginGuide.md */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = net.daringfireball.markdown;
+			path = LayerPluginGuide.md;
+			sourceTree = "<group>";
+		};
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		1A4E00000000000000000015 /* Layer sources */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Layer;
+			sourceTree = "<group>";
+		};
+		1A4E00000000000000000016 /* LayerCore sources */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = LayerCore;
+			sourceTree = "<group>";
+		};
+		1A4E00000000000000000017 /* LayerCoreTests sources */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = LayerCoreTests;
+			sourceTree = "<group>";
+		};
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXGroup section */
+		1A4E0000000000000000001C /* Layer root */ = {
+			isa = PBXGroup;
+			children = (
+				1A4E00000000000000000018 /* Sources */,
+				1A4E00000000000000000019 /* Resources */,
+				1A4E0000000000000000001A /* Tests */,
+				1A4E00000000000000000014 /* README.md */,
+				1A4E0000000000000000001B /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		1A4E00000000000000000018 /* Sources */ = {
+			isa = PBXGroup;
+			children = (
+				1A4E00000000000000000015 /* Layer sources */,
+				1A4E00000000000000000016 /* LayerCore sources */,
+			);
+			path = Sources;
+			sourceTree = "<group>";
+		};
+		1A4E0000000000000000001A /* Tests */ = {
+			isa = PBXGroup;
+			children = (
+				1A4E00000000000000000017 /* LayerCoreTests sources */,
+			);
+			path = Tests;
+			sourceTree = "<group>";
+		};
+		1A4E00000000000000000019 /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				1A4E00000000000000000001 /* Layer.icns */,
+				1A4E00000000000000000003 /* Tide.png */,
+				1A4E000000000000000000E3 /* Ridge.png */,
+				1A4E00000000000000000005 /* Guide.pdf */,
+				1A4E000000000000000000F1 /* NightTrain.layerplugin */,
+				1A4E000000000000000000F3 /* LayerPluginGuide.md */,
+				1A4E00000000000000000012 /* Info.plist */,
+				1A4E00000000000000000013 /* Layer.entitlements */,
+			);
+			path = Resources;
+			sourceTree = "<group>";
+		};
+		1A4E0000000000000000001B /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				1A4E00000000000000000010 /* Layer.app */,
+				1A4E00000000000000000007 /* libLayerCore.a */,
+				1A4E00000000000000000011 /* LayerCoreTests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXSourcesBuildPhase section */
+		1A4E0000000000000000001D /* Sources for Layer */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		1A4E00000000000000000022 /* Sources for LayerCore */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		1A4E00000000000000000025 /* Sources for LayerCoreTests */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		1A4E0000000000000000001E /* Frameworks for Layer */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				1A4E00000000000000000008 /* LayerCore in Layer */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		1A4E00000000000000000023 /* Frameworks for LayerCore */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		1A4E00000000000000000026 /* Frameworks for LayerCoreTests */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				1A4E0000000000000000000D /* LayerCore in LayerCoreTests */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXResourcesBuildPhase section */
+		1A4E0000000000000000001F /* Resources for Layer */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				1A4E00000000000000000002 /* Layer.icns in Resources */,
+				1A4E00000000000000000004 /* Tide.png in Resources */,
+				1A4E000000000000000000E4 /* Ridge.png in Resources */,
+				1A4E00000000000000000006 /* Guide.pdf in Resources */,
+				1A4E000000000000000000F2 /* NightTrain.layerplugin in Resources */,
+				1A4E000000000000000000F4 /* LayerPluginGuide.md in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXNativeTarget section */
+		1A4E00000000000000000021 /* Layer */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 1A4E00000000000000000020 /* Layer configurations */;
+			buildPhases = (
+				1A4E0000000000000000001D /* Sources for Layer */,
+				1A4E0000000000000000001E /* Frameworks for Layer */,
+				1A4E0000000000000000001F /* Resources for Layer */,
+			);
+			buildRules = ();
+			dependencies = (
+				1A4E0000000000000000000C /* Core dependency for Layer */,
+			);
+			fileSystemSynchronizedGroups = (
+				1A4E00000000000000000015 /* Layer sources */,
+			);
+			name = Layer;
+			packageProductDependencies = ();
+			productName = Layer;
+			productReference = 1A4E00000000000000000010 /* Layer.app */;
+			productType = "com.apple.product-type.application";
+		};
+		1A4E0000000000000000000A /* LayerCore */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 1A4E00000000000000000024 /* LayerCore configurations */;
+			buildPhases = (
+				1A4E00000000000000000022 /* Sources for LayerCore */,
+				1A4E00000000000000000023 /* Frameworks for LayerCore */,
+			);
+			buildRules = ();
+			dependencies = ();
+			fileSystemSynchronizedGroups = (
+				1A4E00000000000000000016 /* LayerCore sources */,
+			);
+			name = LayerCore;
+			packageProductDependencies = ();
+			productName = LayerCore;
+			productReference = 1A4E00000000000000000007 /* libLayerCore.a */;
+			productType = "com.apple.product-type.library.static";
+		};
+		1A4E00000000000000000028 /* LayerCoreTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 1A4E00000000000000000027 /* LayerCoreTests configurations */;
+			buildPhases = (
+				1A4E00000000000000000025 /* Sources for LayerCoreTests */,
+				1A4E00000000000000000026 /* Frameworks for LayerCoreTests */,
+			);
+			buildRules = ();
+			dependencies = (
+				1A4E0000000000000000000F /* Core dependency for LayerCoreTests */,
+			);
+			fileSystemSynchronizedGroups = (
+				1A4E00000000000000000017 /* LayerCoreTests sources */,
+			);
+			name = LayerCoreTests;
+			packageProductDependencies = ();
+			productName = LayerCoreTests;
+			productReference = 1A4E00000000000000000011 /* LayerCoreTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		1A4E00000000000000000009 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1600;
+				LastUpgradeCheck = 1600;
+			};
+			buildConfigurationList = 1A4E00000000000000000029 /* Project configurations */;
+			developmentRegion = "zh-Hans";
+			hasScannedForEncodings = 0;
+			knownRegions = ("zh-Hans", Base, en);
+			mainGroup = 1A4E0000000000000000001C /* Layer root */;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 1A4E0000000000000000001B /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				1A4E00000000000000000021 /* Layer */,
+				1A4E0000000000000000000A /* LayerCore */,
+				1A4E00000000000000000028 /* LayerCoreTests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin XCBuildConfiguration section */
+		1A4E0000000000000000002A /* Project Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ARCHS = arm64;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = macosx;
+				SUPPORTED_PLATFORMS = macosx;
+				SWIFT_VERSION = 5.0;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+			};
+			name = Debug;
+		};
+		1A4E0000000000000000002B /* Project Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ARCHS = arm64;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				ENABLE_TESTABILITY = NO;
+				GCC_OPTIMIZATION_LEVEL = s;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				ONLY_ACTIVE_ARCH = NO;
+				SDKROOT = macosx;
+				SUPPORTED_PLATFORMS = macosx;
+				SWIFT_VERSION = 5.0;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_COMPILATION_MODE = wholemodule;
+			};
+			name = Release;
+		};
+		1A4E0000000000000000002C /* Layer Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				CODE_SIGN_ENTITLEMENTS = Resources/Layer.entitlements;
+				ENABLE_HARDENED_RUNTIME = YES;
+				INFOPLIST_FILE = Resources/Info.plist;
+				GENERATE_INFOPLIST_FILE = NO;
+				PRODUCT_BUNDLE_IDENTIFIER = cn.chenstudio.Layer.development;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
+			};
+			name = Debug;
+		};
+		1A4E0000000000000000002D /* Layer Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				CODE_SIGN_ENTITLEMENTS = Resources/Layer.entitlements;
+				ENABLE_HARDENED_RUNTIME = YES;
+				INFOPLIST_FILE = Resources/Info.plist;
+				GENERATE_INFOPLIST_FILE = NO;
+				PRODUCT_BUNDLE_IDENTIFIER = cn.chenstudio.Layer;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
+				CODE_SIGN_INJECT_BASE_ENTITLEMENTS = NO;
+				OTHER_CODE_SIGN_FLAGS = "$(inherited) --options runtime";
+			};
+			name = Release;
+		};
+		1A4E0000000000000000002E /* LayerCore Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				DEFINES_MODULE = YES;
+				SKIP_INSTALL = YES;
+				PRODUCT_MODULE_NAME = LayerCore;
+			};
+			name = Debug;
+		};
+		1A4E0000000000000000002F /* LayerCore Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				DEFINES_MODULE = YES;
+				SKIP_INSTALL = YES;
+				PRODUCT_MODULE_NAME = LayerCore;
+			};
+			name = Release;
+		};
+		1A4E00000000000000000030 /* LayerCoreTests Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = cn.chenstudio.LayerCoreTests;
+				SKIP_INSTALL = YES;
+			};
+			name = Debug;
+		};
+		1A4E00000000000000000031 /* LayerCoreTests Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = cn.chenstudio.LayerCoreTests;
+				SKIP_INSTALL = YES;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		1A4E00000000000000000029 /* Project configurations */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				1A4E0000000000000000002A /* Project Debug */,
+				1A4E0000000000000000002B /* Project Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		1A4E00000000000000000020 /* Layer configurations */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				1A4E0000000000000000002C /* Layer Debug */,
+				1A4E0000000000000000002D /* Layer Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		1A4E00000000000000000024 /* LayerCore configurations */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				1A4E0000000000000000002E /* LayerCore Debug */,
+				1A4E0000000000000000002F /* LayerCore Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		1A4E00000000000000000027 /* LayerCoreTests configurations */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				1A4E00000000000000000030 /* LayerCoreTests Debug */,
+				1A4E00000000000000000031 /* LayerCoreTests Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 1A4E00000000000000000009 /* Project object */;
+}

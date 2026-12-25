@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Layer Plugin Manifest v1",
+  "description": "离线插件描述。目录、资源、跨字段关系及状态容量由 layer_plugin.py 继续校验。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "name", "version", "apiVersion", "stateVersion", "size", "permissions", "defaults"],
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "稳定的反向域名标识。至少三级，每段以小写字母开头。",
+      "maxLength": 100,
+      "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*(?:\\.[a-z][a-z0-9]*(?:-[a-z0-9]+)*){2,}$"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 40,
+      "pattern": "^[^\\s\\u0000-\\u001F\\u007F](?:[^\\u0000-\\u001F\\u007F]*[^\\s\\u0000-\\u001F\\u007F])?$"
+    },
+    "version": {
+      "type": "string",
+      "maxLength": 20,
+      "pattern": "^(?:0|[1-9][0-9]{0,5})\\.(?:0|[1-9][0-9]{0,5})\\.(?:0|[1-9][0-9]{0,5})$"
+    },
+    "apiVersion": { "type": "integer", "const": 1 },
+    "stateVersion": { "type": "integer", "const": 1 },
+    "permissions": {
+      "type": "array",
+      "maxItems": 0,
+      "description": "v1 只支持离线运行，权限清单必须为空。"
+    },
+    "size": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["width", "height", "minWidth", "minHeight"],
+      "properties": {
+        "width": { "type": "integer", "minimum": 160, "maximum": 720 },
+        "height": { "type": "integer", "minimum": 40, "maximum": 2000 },
+        "minWidth": { "type": "integer", "minimum": 160, "maximum": 720 },
+        "minHeight": { "type": "integer", "minimum": 40, "maximum": 2000 }
+      }
+    },
+    "defaults": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["settings", "data"],
+      "properties": {
+        "settings": { "type": "object", "description": "可通过“沿用设置”复制的配置。" },
+        "data": { "type": "object", "description": "每次独立新建时初始化的业务数据。" }
+      }
+    }
+  }
+}

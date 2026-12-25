@@ -1,0 +1,21 @@
+<section class="ratio" aria-label="画幅换算">
+  <div class="controls">
+    <label>画面比例
+      <select id="ratio">
+        <option value="16:9">16:9</option>
+        <option value="9:16">9:16</option>
+        <option value="4:3">4:3</option>
+        <option value="3:2">3:2</option>
+        <option value="1:1">1:1</option>
+      </select>
+    </label>
+    <label>宽度（像素）
+      <input id="width" type="number" min="1" max="32768" step="1" required="required" />
+    </label>
+  </div>
+  <output id="result" aria-live="polite"></output>
+  <div class="status">
+    <span id="notice" role="status"></span>
+    <button id="retry" type="button" hidden="hidden">重试</button>
+  </div>
+</section>

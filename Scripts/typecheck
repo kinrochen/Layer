@@ -1,0 +1,7 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+shopt -s nullglob
+module="$(find .build -name LayerCore.swiftmodule -type d | grep -i debug | head -1)"
+[[ -n "$module" ]] || { echo "Build LayerCore first";exit 1; }
+xcrun swiftc -typecheck -parse-as-library -swift-version 5 -D DEBUG -module-name Layer -I "$(dirname "$module")" -target "$(uname -m)-apple-macosx14.0" -sdk "$(xcrun --sdk macosx --show-sdk-path)" -module-cache-path "$PWD/.work/module-cache" -continue-building-after-errors -j 6 Sources/Layer/*.swift Sources/Layer/*/*.swift

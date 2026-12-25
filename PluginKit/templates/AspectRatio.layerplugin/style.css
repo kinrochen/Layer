@@ -1,0 +1,89 @@
+/* 宿主负责背景材质和外框。控件只使用内容区与系统颜色。 */
+.ratio {
+  --aspect: 16 / 9;
+  box-sizing: border-box;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  min-height: min(100vh, 300px);
+  gap: 10px;
+  padding: 14px 16px;
+  color: var(--layer-text, CanvasText);
+  font: 13px/1.4 system-ui, sans-serif;
+}
+.controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  gap: 12px;
+}
+label { display: grid; gap: 7px; min-width: 0; font-size: 12px; font-weight: 500; color: var(--layer-secondary, GrayText); }
+select, input, button {
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 30px;
+  border-radius: 8px;
+  border: 1px solid var(--layer-stroke, ButtonBorder);
+  background: var(--layer-control, Field);
+  color: var(--layer-text, CanvasText);
+  font: 13px/1.4 system-ui, sans-serif;
+  padding: 4px 7px;
+}
+input, select { width: 100%; height: 30px; }
+select { appearance: none; padding-right: 24px; }
+label:has(select) { position: relative; }
+label:has(select)::after {
+  content: "";
+  position: absolute;
+  right: 11px;
+  bottom: 13px;
+  width: 5px;
+  height: 5px;
+  border-right: 1.5px solid;
+  border-bottom: 1.5px solid;
+  transform: rotate(45deg);
+  pointer-events: none;
+}
+:focus-visible { outline: 2px solid var(--layer-accent, Highlight); outline-offset: 2px; }
+output {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: clamp(19px, 7.4vw, 32px);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -.03em;
+  white-space: nowrap;
+}
+/* The viewfinder follows the selected aspect ratio even before the width is committed. */
+.ratio:has(option[value="4:3"]:checked) { --aspect: 4 / 3; }
+.ratio:has(option[value="3:2"]:checked) { --aspect: 3 / 2; }
+.ratio:has(option[value="1:1"]:checked) { --aspect: 1; }
+output::after {
+  content: "";
+  box-sizing: border-box;
+  flex: none;
+  color: var(--layer-accent, Highlight);
+  aspect-ratio: var(--aspect);
+  width: clamp(42px, 16vw, 60px);
+  border: 1.5px solid;
+  border-radius: 5px;
+  --line: color-mix(in srgb, currentColor 32%, transparent);
+  --grid: transparent 32%, var(--line) 32% 34%, transparent 34% 66%, var(--line) 66% 68%, transparent 68%;
+  background: linear-gradient(to right, var(--grid)), linear-gradient(var(--grid)),
+              color-mix(in srgb, currentColor 10%, transparent);
+}
+.ratio:has(option[value="9:16"]:checked) output::after {
+  width: auto;
+  height: clamp(42px, 16vw, 60px);
+  aspect-ratio: 9 / 16;
+}
+.status {
+  border-top: 1px solid var(--layer-stroke, ButtonBorder);
+  padding-top: 8px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  color: var(--layer-secondary, CanvasText);
+  font-size: 12px;
+}
+button { margin-left: auto; color: var(--layer-text, CanvasText); }

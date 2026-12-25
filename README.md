@@ -1,0 +1,127 @@
+<p align="center">
+  <a href="https://kinrochen.github.io/Layer/"><img src="docs/Layer.png" width="112" height="112" alt="Layer 应用图标"></a>
+</p>
+
+<h1 align="center">Layer</h1>
+
+<p align="center">
+  <strong>Mac 上的灵感工作台</strong><br>
+  把图片、摘录、链接和文件放在一起，下一次从原处继续。
+</p>
+
+<p align="center">
+  <img alt="Layer 1.4.2" src="https://img.shields.io/badge/Layer-1.4.2-416CDA?style=flat">
+  <img alt="macOS 14+" src="https://img.shields.io/badge/macOS-14%2B-24334A?logo=apple&amp;logoColor=white">
+  <img alt="Apple Silicon" src="https://img.shields.io/badge/Apple-Silicon-48688B">
+  <img alt="Swift" src="https://img.shields.io/badge/Swift-native-F05138?logo=swift&amp;logoColor=white">
+  <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/License-MIT-24846E"></a>
+</p>
+
+<p align="center">
+  <a href="https://kinrochen.github.io/Layer/"><strong>官网与交互演示</strong></a>　·　
+  <a href="docs/使用指南.md">使用指南</a>　·　
+  <a href="#本地构建">本地构建</a>　·　
+  <a href="PluginKit/README.md">插件开发</a>　·　
+  <a href="https://github.com/kinrochen/Layer/issues">反馈问题</a>
+</p>
+
+[![Layer 工作台。潮汐影展的海报、摘录、链接和放映手册并排放在雾岭背景上。](docs/screenshots/board.webp)](https://kinrochen.github.io/Layer/)
+
+## 试着把一个项目摊开
+
+为一场影展做准备时，你可能在浏览器里找到了场地，在访达里存了海报，还要记得把今晚的场次放到首页。Layer 给这些散落的资料留了一张桌子。
+
+1. **收进来**　指针停在屏边把手上 0.4 秒，拖入海报和放映手册，粘贴场地链接。也可以在空白工作台打开「潮汐影展」示例。
+2. **摊开看**　自由摆放卡片。选中手册按空格，查看 PDF 或搜索正文。把不同版本的海报叠在一起，留出比较的空间。
+3. **带去用**　选中海报和场地链接，按 <kbd>⇧</kbd> <kbd>⌘</kbd> <kbd>C</kbd> 打开多选托盘，点按复制，或拖到正在编辑的文档里。
+4. **留给明天**　存为工作夹，写一句续记。再打开时，摆放位置、缩放比例和下一步都还在。
+
+| 工作夹 · 按项目整理 | 月份 · 沿时间回看 |
+| :---: | :---: |
+| [![工作夹封面与续记](docs/screenshots/folders.webp)](docs/screenshots/folders.webp) | [![按月份浏览资料和续记](docs/screenshots/months.webp)](docs/screenshots/months.webp) |
+
+## 开始使用
+
+适用于 **Apple 芯片 Mac**，需要 **macOS 14 或更高版本**，界面为简体中文。
+
+目前可以[从源码构建](#本地构建)。预编译安装包尚未发布，后续可在[官网](https://kinrochen.github.io/Layer/)或 [GitHub Releases](https://github.com/kinrochen/Layer/releases) 获取。
+
+打开 Layer 后，在菜单栏找到叠层图标。单击可唤起或收起，右键可打开设置。默认不占用程序坞。
+
+| 快捷键 | 操作 | 快捷键 | 操作 |
+| --- | --- | --- | --- |
+| <kbd>⌥ ⇧ 空格</kbd> | 唤起或收起 Layer | <kbd>⌘ B</kbd> | 切换工作台与紧凑托盘 |
+| <kbd>⌘ V</kbd> / <kbd>⌘ O</kbd> | 粘贴或添加文件 | <kbd>⌘ F</kbd> | 搜索资料或预览正文 |
+| <kbd>空格</kbd> | 打开或关闭预览 | <kbd>←</kbd> / <kbd>→</kbd> | 翻看预览 |
+| <kbd>⌘ G</kbd> / <kbd>⇧ ⌘ G</kbd> | 叠放或拆开 | <kbd>⇧ ⌘ C</kbd> | 打开多选托盘 |
+| <kbd>⌘ S</kbd> | 存为工作夹 | <kbd>⌘ R</kbd> | 写续记 |
+
+更多操作见[使用指南](docs/使用指南.md)，包括[设置屏边把手](docs/使用指南.md#设置屏边把手)、[更换空间背景](docs/使用指南.md#更换空间背景)和[空格快速查看](docs/使用指南.md#空格快速查看)。
+
+## 工作台插件
+
+<img align="right" width="38%" alt="夜班列车沿日本海岸线行驶时的专注计时器" src="docs/screenshots/v142-ride.webp">
+
+### 夜班列车
+
+从镰仓到江之岛，给自己一段不被打扰的时间。选一条线路，写下这趟车上想完成的事。到站时，给下次的自己留一句话，收进车票夹。
+
+在工作台选择「＋ → 插件 → 安装夜班列车」。插件可以放进多个工作夹，各自保存进度或共用一份数据。
+
+[查看五条线路](docs/夜班列车.md) · [阅读插件源码](Plugins/NightTrain.layerplugin/)
+
+<br clear="both">
+
+### 做一个自己的插件
+
+在「设置 → 插件」中复制开发规范，或从[示例模板](PluginKit/templates/AspectRatio.layerplugin/)开始。用 HTML、CSS 和 JavaScript 编写界面，将整个 `.layerplugin` 文件夹导入 Layer。请只安装来源可信的插件。
+
+[开发说明](Resources/LayerPluginGuide.md) · [插件规范](PluginKit/SPEC.md) · [模板与校验工具](PluginKit/README.md)
+
+## 存储与隐私
+
+- **本机保存**　无需注册。只收取主动添加的内容，不记录剪贴板历史。图片识字与相关资料功能默认关闭。
+- **原件保留**　移除卡片不会删除访达里的原件。普通文件默认只保留引用，备份时请另存原文件。
+- **升级前备份**　从 1.3.x 升级时，建议先在「设置 → 存储与备份」中备份。首次写入插件数据后，旧版无法再打开升级后的资料库。
+
+## 本地构建
+
+使用带有 macOS 26 或更新 SDK 的 Xcode。应用使用 Swift、AppKit 和 SwiftUI，数据保存在 SQLite 中，无需安装第三方 Swift 依赖。
+
+```sh
+git clone https://github.com/kinrochen/Layer.git
+cd Layer
+Scripts/package.sh release
+open dist/1.4.2/Layer.app
+```
+
+脚本读取 [Info.plist](Resources/Info.plist) 中的版本号，生成应用、ZIP 和校验文件。默认使用本机临时签名。面向其他 Mac 分发前，请使用 Developer ID 签名并完成 Apple 公证。
+
+开发时也可以打开 [Layer.xcodeproj](Layer.xcodeproj)，选择 **Layer** 和 **My Mac**，按 <kbd>⌘ R</kbd> 运行。Debug 使用独立的开发资料库。
+
+<details>
+<summary><strong>代码导览与定向测试</strong></summary>
+
+| 路径 | 职责 |
+| --- | --- |
+| [Sources/LayerCore](Sources/LayerCore/) | 数据库、布局、搜索、备份与恢复 |
+| [Sources/Layer](Sources/Layer/) | 菜单栏、工作台、预览、托盘与拖放 |
+| [PluginKit](PluginKit/) · [Plugins](Plugins/) | 插件规范、校验工具和随附插件 |
+| [Tests](Tests/) · [Scripts](Scripts/) | 核心测试、界面验证与打包脚本 |
+| [website](website/) | [静态官网及发布说明](docs/官网.md) |
+
+按改动范围选择检查。例如，修改插件时可运行以下命令。
+
+```sh
+Scripts/swift test --filter PluginTests
+node --test PluginKit/tests/night-train.test.mjs
+python3 -B PluginKit/layer_plugin.py check Plugins/NightTrain.layerplugin
+```
+
+</details>
+
+## 参与项目
+
+欢迎提交 [Issue](https://github.com/kinrochen/Layer/issues) 或 Pull Request。反馈问题时，请附上 macOS 与 Layer 版本、复现步骤、预期和实际结果。提交界面改动时，附上使用示例资料的截图会更方便复查。
+
+Layer 按 [MIT 许可证](LICENSE) 发布。官网图标与图片来源见[素材说明](docs/官网.md#素材来源)。
