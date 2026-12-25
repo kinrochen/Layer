@@ -7,7 +7,8 @@
   --faint: #e7eef6;
   --rule: rgb(27 49 79 / 13%);
   --header: rgb(244 249 255 / 74%);
-  --hero: url("assets/morning.webp");
+  --morning: url("assets/morning.webp");
+  --hero: var(--morning);
   --edge: rgb(255 255 255 / 75%);
   --glass: rgb(247 252 255 / 38%);
   --glass-ink: #233449;
@@ -204,12 +205,12 @@ h1 { font-size: clamp(52px, 5.5vw, 84px); color: var(--ink); }
 }
 .stack::before, .stack::after {
   content:""; position: absolute; inset: 0; border-radius: inherit; z-index:-1;
-  background: center / cover url("assets/ridge.webp");
+  background: center / cover url("assets/ridge-small.webp");
   border: .5cqw solid #fbfcff;
   transform: translate(-.45cqw,-.8cqw) rotate(-11deg);
   box-shadow: 0 2px 8px #1a314229;
 }
-.stack::after { transform: translate(.25cqw,-.45cqw) rotate(-6deg); background-image: url("assets/tide.webp"); }
+.stack::after { transform: translate(.25cqw,-.45cqw) rotate(-6deg); background-image: url("assets/tide-small.webp"); }
 .stack img { aspect-ratio: 1.64; object-fit: cover; }
 .count { position: absolute; top: 1.28cqw; left: 1.28cqw; gap: .38cqw; font-size: 1.25cqw; padding: .22cqw .8cqw; border-radius: 40px; color: white; background: #0a1a2a85; }
 .workspace-foot { height: 5.5cqw; padding-bottom: 1.2cqw; font-size: 1.36cqw; font-weight: 500; }
@@ -256,7 +257,7 @@ kbd { font: 500 .92em -apple-system, BlinkMacSystemFont, sans-serif; background:
 .feature-media:hover .expand { transform:scale(1.1); }
 .plugin {
   display: grid; grid-template-columns: 42fr 50fr; gap:8%; align-items: center;
-  padding: 5.7%; background: linear-gradient(120deg,var(--faint),transparent), url("assets/morning.webp") center 17% / cover;
+  padding: 5.7%; background: linear-gradient(120deg,var(--faint),transparent), var(--morning) center 17% / cover;
   border-radius: 36px; position: relative; isolation: isolate; overflow:hidden;
 }
 .plugin::before { content:""; position:absolute; inset:0; background:var(--header); z-index:-1; -webkit-backdrop-filter: blur(35px); backdrop-filter: blur(35px); }
@@ -340,6 +341,7 @@ dialog::backdrop { background:#0b192a80; -webkit-backdrop-filter: blur(14px); ba
   .workspace { margin-top:5vh; width:min(80%, max(800px,112vh),980px); }
 }
 @media (max-width:767px) {
+  :root { --morning: url("assets/morning-small.webp"); }
   .header-inner { display:flex; justify-content:space-between; }
   .brand { font-size:22px; gap:5px; }
   .brand img { width:38px; }

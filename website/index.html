@@ -13,7 +13,8 @@
   <meta property="og:image" content="https://kinrochen.github.io/Layer/assets/board.webp">
   <meta property="og:url" content="https://kinrochen.github.io/Layer/">
   <link rel="icon" href="assets/layer.png" type="image/png">
-  <link rel="preload" href="assets/morning.webp" as="image">
+  <link rel="preload" href="assets/morning.webp" as="image" fetchpriority="high" media="(min-width: 768px) and (prefers-color-scheme: light)">
+  <link rel="preload" href="assets/morning-small.webp" as="image" fetchpriority="high" media="(max-width: 767px) and (prefers-color-scheme: light)">
   <link rel="stylesheet" href="style.css">
   <script src="release.js" defer></script>
   <script src="site.js" defer></script>
@@ -64,28 +65,28 @@
         </div>
 
         <div class="canvas" aria-label="旅行灵感示例" role="group">
-          <button class="item picture main-photo" data-preview="meadow" aria-label="预览山谷木屋照片">
-            <img draggable="false" src="assets/meadow.webp" width="1200" height="800" alt="阳光下的山谷木屋和高山草甸">
+          <button class="item picture main-photo" data-preview="meadow" aria-label="山谷木屋.jpg，预览照片">
+            <img draggable="false" src="assets/meadow-tile.webp" srcset="assets/meadow-small.webp 420w, assets/meadow-tile.webp 740w" sizes="(max-width: 767px) 46vw, 340px" width="740" height="493" alt="阳光下的山谷木屋和高山草甸">
             <span class="filename">山谷木屋.jpg <svg class="icon" aria-hidden="true"><use href="#DotsThree"/></svg></span>
           </button>
-          <button class="item note" data-preview="note" aria-label="预览文字摘录">
+          <button class="item note" data-preview="note" aria-label="摘录，下次去山里，别忘了带胶片机。今天 09:41">
             <span class="note-label"><svg class="icon" aria-hidden="true"><use href="#QuotesFill"/></svg> 摘录</span>
             <span class="note-content">下次去山里，<br>别忘了带胶片机。</span>
             <span class="note-date">今天 09:41</span>
           </button>
-          <a class="item file link-card" href="https://unsplash.com/t/nature" target="_blank" rel="noopener noreferrer" draggable="false" aria-label="在新标签页打开 Unsplash 自然摄影">
+          <a class="item file link-card" href="https://unsplash.com/t/nature" target="_blank" rel="noopener noreferrer" draggable="false" title="在新标签页打开 Unsplash">
             <span class="compass" aria-hidden="true"><svg class="icon" aria-hidden="true"><use href="#Compass"/></svg></span>
             <span>Nature · Unsplash<small>unsplash.com</small></span>
             <svg class="icon" aria-hidden="true"><use href="#ArrowUpRight"/></svg>
           </a>
-          <button class="item picture stack" data-preview="coast" aria-label="翻看 3 张风景照片">
+          <button class="item picture stack" data-preview="coast" aria-label="3 海岸线，翻看照片">
             <span class="stack-cover">
-              <img draggable="false" src="assets/coast.webp" width="1200" height="800" alt="晚霞中的海岸灯塔">
+              <img draggable="false" src="assets/coast-tile.webp" width="510" height="340" alt="晚霞中的海岸灯塔">
               <span class="count"><svg class="icon" aria-hidden="true"><use href="#Stack"/></svg> 3</span>
               <span class="filename">海岸线 <svg class="icon" aria-hidden="true"><use href="#DotsThree"/></svg></span>
             </span>
           </button>
-          <a class="item file pdf" href="assets/guide.pdf" target="_blank" rel="noopener" draggable="false" aria-label="在新标签页打开放映手册 PDF">
+          <a class="item file pdf" href="assets/guide.pdf" target="_blank" rel="noopener" draggable="false" title="在新标签页打开放映手册">
             <svg class="icon" aria-hidden="true"><use href="#FilePdf"/></svg>
             <span>放映手册.pdf<small>PDF 文档 · 1.4 MB</small></span>
             <svg class="icon" aria-hidden="true"><use href="#ArrowUpRight"/></svg>
