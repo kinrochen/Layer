@@ -5,8 +5,8 @@
 <h1 align="center">Layer</h1>
 
 <p align="center">
-  <strong>Mac 上的灵感工作台</strong><br>
-  把图片、摘录、链接和文件放在一起，下一次从原处继续。
+  <strong>Mac 屏幕边缘的私人空间</strong><br>
+  从不同应用收集截图、摘录、链接和文件，按项目保存布局和笔记。资料保存在本机，无需注册。
 </p>
 
 <p align="center">
@@ -18,20 +18,20 @@
 </p>
 
 <p align="center">
-  <a href="https://kinrochen.github.io/Layer/"><strong>官网与交互演示</strong></a>　·　
+  <a href="https://kinrochen.github.io/Layer/"><strong>官方网站</strong></a>　·　
   <a href="docs/使用指南.md">使用指南</a>　·　
   <a href="#本地构建">本地构建</a>　·　
   <a href="PluginKit/README.md">插件开发</a>　·　
   <a href="https://github.com/kinrochen/Layer/issues">反馈问题</a>
 </p>
 
-[![Layer 工作台。潮汐影展的海报、摘录、链接和放映手册并排放在雾岭背景上。](docs/screenshots/board.webp)](https://kinrochen.github.io/Layer/)
+[![Layer 空间里的潮汐影展项目，海报、摘录、链接和放映手册并排放在雾岭背景上。](docs/screenshots/board.webp)](https://kinrochen.github.io/Layer/)
 
 ## 试着把一个项目摊开
 
-为一场影展做准备时，你可能在浏览器里找到了场地，在访达里存了海报，还要记得把今晚的场次放到首页。Layer 给这些散落的资料留了一张桌子。
+筹备影展时，场地链接在浏览器里，海报和放映手册存在访达里。把它们拖进同一个空间，旁边再贴一张便笺，提醒自己把今晚的场次放到首页。
 
-1. **收进来**　指针停在屏边把手上 0.4 秒，拖入海报和放映手册，粘贴场地链接。也可以在空白工作台打开「潮汐影展」示例。
+1. **收进来**　指针停在屏边把手上 0.4 秒，拖入海报和放映手册，粘贴场地链接。也可以在空白画布打开「潮汐影展」示例。
 2. **摊开看**　自由摆放卡片。选中手册按空格，查看 PDF 或搜索正文。把不同版本的海报叠在一起，留出比较的空间。
 3. **带去用**　选中海报和场地链接，按 <kbd>⇧</kbd> <kbd>⌘</kbd> <kbd>C</kbd> 打开多选托盘，点按复制，或拖到正在编辑的文档里。
 4. **留给明天**　存为工作夹，写一句续记。再打开时，摆放位置、缩放比例和下一步都还在。
@@ -46,11 +46,11 @@
 
 目前可以[从源码构建](#本地构建)。预编译安装包尚未发布，后续可在[官网](https://kinrochen.github.io/Layer/)或 [GitHub Releases](https://github.com/kinrochen/Layer/releases) 获取。
 
-打开 Layer 后，在菜单栏找到叠层图标。单击可唤起或收起，右键可打开设置。默认不占用程序坞。
+打开 Layer 后，在菜单栏找到两片交叠的图标。单击可唤起或收起空间，右键可打开设置。默认不占用程序坞。
 
 | 快捷键 | 操作 | 快捷键 | 操作 |
 | --- | --- | --- | --- |
-| <kbd>⌥ ⇧ 空格</kbd> | 唤起或收起 Layer | <kbd>⌘ B</kbd> | 切换工作台与紧凑托盘 |
+| <kbd>⌥ ⇧ 空格</kbd> | 唤起或收起 Layer | <kbd>⌘ B</kbd> | 切换画布与紧凑托盘 |
 | <kbd>⌘ V</kbd> / <kbd>⌘ O</kbd> | 粘贴或添加文件 | <kbd>⌘ F</kbd> | 搜索资料或预览正文 |
 | <kbd>空格</kbd> | 打开或关闭预览 | <kbd>←</kbd> / <kbd>→</kbd> | 翻看预览 |
 | <kbd>⌘ G</kbd> / <kbd>⇧ ⌘ G</kbd> | 叠放或拆开 | <kbd>⇧ ⌘ C</kbd> | 打开多选托盘 |
@@ -58,7 +58,7 @@
 
 更多操作见[使用指南](docs/使用指南.md)，包括[设置屏边把手](docs/使用指南.md#设置屏边把手)、[更换空间背景](docs/使用指南.md#更换空间背景)和[空格快速查看](docs/使用指南.md#空格快速查看)。
 
-## 工作台插件
+## 空间插件
 
 <img align="right" width="38%" alt="夜班列车沿日本海岸线行驶时的专注计时器" src="docs/screenshots/v142-ride.webp">
 
@@ -66,7 +66,7 @@
 
 从镰仓到江之岛，给自己一段不被打扰的时间。选一条线路，写下这趟车上想完成的事。到站时，给下次的自己留一句话，收进车票夹。
 
-在工作台选择「＋ → 插件 → 安装夜班列车」。插件可以放进多个工作夹，各自保存进度或共用一份数据。
+在画布上选择「＋ → 插件 → 安装夜班列车」。插件可以放进多个工作夹，各自保存进度或共用一份数据。
 
 [查看五条线路](docs/夜班列车.md) · [阅读插件源码](Plugins/NightTrain.layerplugin/)
 
@@ -105,7 +105,7 @@ open dist/1.4.2/Layer.app
 | 路径 | 职责 |
 | --- | --- |
 | [Sources/LayerCore](Sources/LayerCore/) | 数据库、布局、搜索、备份与恢复 |
-| [Sources/Layer](Sources/Layer/) | 菜单栏、工作台、预览、托盘与拖放 |
+| [Sources/Layer](Sources/Layer/) | 菜单栏、画布、预览、托盘与拖放 |
 | [PluginKit](PluginKit/) · [Plugins](Plugins/) | 插件规范、校验工具和随附插件 |
 | [Tests](Tests/) · [Scripts](Scripts/) | 核心测试、界面验证与打包脚本 |
 | [website](website/) | [静态官网及发布说明](docs/官网.md) |

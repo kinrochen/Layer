@@ -1,7 +1,7 @@
 import AppKit
 import LayerCore
 
-/// A single template mask. Whole-point silhouettes keep the gap between the two planes open at 1×.
+/// The two panes of the app icon, separated by a gap for the monochrome menu bar.
 enum LayerMenuMark {
     static var image: NSImage {
         let icon = NSImage(size: NSSize(width: 18, height: 18), flipped: true) { _ in
@@ -18,29 +18,22 @@ enum LayerMenuMark {
         context.saveGState()
         defer { context.restoreGState() }
         context.setFillColor(NSColor.black.cgColor)
-        let back = CGMutablePath()
-        back.move(to: CGPoint(x: 2, y: 6))
-        back.addLine(to: CGPoint(x: 2, y: 13.25))
-        back.addCurve(to: CGPoint(x: 4.75, y: 16), control1: CGPoint(x: 2, y: 15), control2: CGPoint(x: 3, y: 16))
-        back.addLine(to: CGPoint(x: 12, y: 16))
-        context.addPath(back.copy(strokingWithWidth: 2, lineCap: .round, lineJoin: .round, miterLimit: 2))
+        func pane(at x: CGFloat) -> CGPath {
+            var skew = CGAffineTransform(a: 1, b: -0.47, c: 0, d: 1, tx: x, ty: 5.5)
+            return CGPath(
+                roundedRect: CGRect(x: 0, y: 0, width: 9, height: 11.25),
+                cornerWidth: 2, cornerHeight: 2, transform: &skew)
+        }
+        let front = pane(at: 8)
+        context.addPath(pane(at: 1))
         context.fillPath()
-
-        let corner = CGMutablePath()
-        corner.move(to: CGPoint(x: 8, y: 4.75))
-        corner.addLine(to: CGPoint(x: 8, y: 8.65))
-        corner.addQuadCurve(to: CGPoint(x: 9.35, y: 10), control: CGPoint(x: 8, y: 10))
-        corner.addLine(to: CGPoint(x: 13.25, y: 10))
-        corner.addArc(center: CGPoint(x: 13.25, y: 9), radius: 1, startAngle: .pi / 2, endAngle: -.pi / 2, clockwise: true)
-        corner.addLine(to: CGPoint(x: 10.4, y: 8))
-        corner.addQuadCurve(to: CGPoint(x: 10, y: 7.6), control: CGPoint(x: 10, y: 8))
-        corner.addLine(to: CGPoint(x: 10, y: 4.75))
-        corner.addArc(center: CGPoint(x: 9, y: 4.75), radius: 1, startAngle: 0, endAngle: -.pi, clockwise: true)
-        corner.closeSubpath()
-        context.addPath(CGPath(roundedRect: CGRect(x: 5, y: 1, width: 12, height: 12),
-                               cornerWidth: 3.1, cornerHeight: 3.1, transform: nil))
-        context.addPath(corner)
-        context.fillPath(using: .evenOdd)
+        context.setBlendMode(.clear)
+        context.addPath(front)
+        context.setLineWidth(2.75)
+        context.strokePath()
+        context.setBlendMode(.normal)
+        context.addPath(front)
+        context.fillPath()
     }
 }
 

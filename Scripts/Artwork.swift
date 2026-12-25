@@ -62,55 +62,123 @@ func gradientPath(_ c: CGContext, _ p: CGPath, _ a: Int, _ b: Int) {
     c.restoreGState()
 }
 
-func leaf(_ y: Double, rise: Double = 138, radius: Double = 0) -> CGPath {
-    let p = CGMutablePath()
-    p.move(to: CGPoint(x: 214, y: y - 25))
-    p.addLine(to: CGPoint(x: 468, y: y - rise))
-    p.addQuadCurve(to: CGPoint(x: 556, y: y - rise), control: CGPoint(x: 512, y: y - rise - 19))
-    p.addLine(to: CGPoint(x: 810, y: y - 25))
-    p.addCurve(to: CGPoint(x: 810, y: y + 25), control1: CGPoint(x: 846, y: y - 11), control2: CGPoint(x: 846, y: y + 11))
-    p.addLine(to: CGPoint(x: 556, y: y + rise))
-    p.addQuadCurve(to: CGPoint(x: 468, y: y + rise), control: CGPoint(x: 512, y: y + rise + 19))
-    p.addLine(to: CGPoint(x: 214, y: y + 25))
-    p.addCurve(to: CGPoint(x: 214, y: y - 25), control1: CGPoint(x: 178, y: y + 11), control2: CGPoint(x: 178, y: y - 11))
-    p.closeSubpath()
-    return p
-}
+// Two overlapping panes, with the rear pane diffused through the frosted front.
 func icon(_ c: CGContext) {
-    let tile = CGPath(
-        roundedRect: CGRect(x: 99, y: 99, width: 826, height: 826), cornerWidth: 188, cornerHeight: 188, transform: nil)
-    c.saveGState()
-    c.setShadow(offset: CGSize(width: 0, height: -12), blur: 26, color: color(0x172344, 0.24))
-    fill(c, tile, 0xE9F0FE)
-    c.restoreGState()
-    gradientPath(c, tile, 0xFFFFFF, 0xD8E6FB)
-    stroke(c, tile, 0xFFFFFF, 5, 0.83)
-    c.saveGState()
-    c.setShadow(offset: CGSize(width: 0, height: -28), blur: 36, color: color(0x152C70, 0.36))
-    fill(c, leaf(673), 0x142F88)
-    c.restoreGState()
-    func sheet(_ y: Double, _ a: Int, _ b: Int, _ rim: Int) {
-        c.saveGState()
-        c.setShadow(offset: CGSize(width: 0, height: -21), blur: 25, color: color(0x091542, 0.34))
-        for t in stride(from: 19.0, through: 0, by: -3) {
-            fill(c, leaf(y + t), rim)
-            c.setShadow(offset: .zero, blur: 0, color: nil)
-        }
-        c.restoreGState()
-        gradientPath(c, leaf(y), a, b)
-        stroke(c, leaf(y), 0xFFFFFF, 3, 0.55)
+    let scale = CGFloat(c.width) / 1024
+    let small = c.width <= 32
+    let tile = CGMutablePath()
+    tile.move(to: CGPoint(x: 512, y: 100))
+    for corner in 0..<4 {
+        let turn = CGAffineTransform(translationX: 512, y: 512).rotated(by: .pi / 2 * CGFloat(corner))
+            .translatedBy(x: -512, y: -512)
+        tile.addLine(to: CGPoint(x: 610, y: 100).applying(turn))
+        tile.addCurve(
+            to: CGPoint(x: 859, y: 165).applying(turn),
+            control1: CGPoint(x: 743, y: 100).applying(turn), control2: CGPoint(x: 810, y: 116).applying(turn))
+        tile.addCurve(
+            to: CGPoint(x: 924, y: 414).applying(turn),
+            control1: CGPoint(x: 908, y: 214).applying(turn), control2: CGPoint(x: 924, y: 281).applying(turn))
+        tile.addLine(to: CGPoint(x: 924, y: 512).applying(turn))
     }
-    sheet(650, 0x426ADB, 0x2547B7, 0x193695)
-    sheet(496, 0xC2DDFF, 0x87B7FF, 0x517AD6)
-    sheet(342, 0x7399FF, 0x3B65DC, 0x254AB7)
-    c.saveGState()
-    c.addPath(leaf(342))
-    c.clip()
-    let tab = polygon([(115, 346), (512, 170), (636, 222), (193, 418)])
-    gradientPath(c, tab, 0xFFCE92, 0xFF9259)
-    c.restoreGState()
-    stroke(c, leaf(342), 0xFAFFFF, 3, 0.68)
+    tile.closeSubpath()
+    func light(_ x: Double, _ y: Double, _ radius: Double, _ rgb: Int, _ intensity: Double) {
+        let origin = CGPoint(x: x, y: y)
+        let g = CGGradient(
+            colorsSpace: colorSpace, colors: [color(rgb, intensity), color(rgb, 0)] as CFArray, locations: nil)!
+        c.drawRadialGradient(g, startCenter: origin, startRadius: 0, endCenter: origin, endRadius: radius, options: [])
+    }
+    func inside(_ p: CGPath, _ painting: () -> Void) {
+        c.saveGState()
+        c.addPath(p)
+        c.clip()
+        painting()
+        c.restoreGState()
+    }
+    func shade(_ p: CGPath, _ offset: Double, _ radius: Double, _ rgb: Int, _ opacity: Double) {
+        c.saveGState()
+        // Cast only the shadow so the material underneath remains visible.
+        c.translateBy(x: -1500, y: 0)
+        c.setShadow(
+            offset: CGSize(width: 1500 * scale, height: -offset * scale), blur: radius * scale,
+            color: color(rgb, small ? 0.48 * opacity : opacity))
+        fill(c, p, 0)
+        c.restoreGState()
+    }
+    func rim(_ p: CGPath, _ width: Double, _ stops: [(Int, Double)], _ alpha: Double = 1) {
+        let outline = p.copy(strokingWithWidth: width, lineCap: .round, lineJoin: .round, miterLimit: 1)
+        inside(outline) {
+            c.setAlpha(alpha)
+            let b = p.boundingBoxOfPath
+            fade(c, stops, from: CGPoint(x: b.minX, y: b.minY), to: CGPoint(x: b.maxX, y: b.maxY))
+        }
+    }
+    func panel(_ x: Double) -> CGPath {
+        let w = 357.0, h = 442.0, slope = -0.47, r = 79.0, y = 287.0
+        var skew = CGAffineTransform(a: 1, b: slope, c: 0, d: 1, tx: x, ty: y - w * slope / 2)
+        return CGPath(
+            roundedRect: CGRect(x: 0, y: 0, width: w, height: h), cornerWidth: r, cornerHeight: r, transform: &skew)
+    }
+    func edge(_ p: CGPath) {
+        guard !small else { return }
+        inside(p) {
+            stroke(c, p, 0xFFFFFF, 21, 0.15)
+            stroke(c, p, 0xEDF6FF, 10, 0.25)
+        }
+        rim(
+            p, 4, [(0xFFFFFF, 0), (0xFAFDFF, 0.25), (0xBDDBFF, 0.4), (0xFFFFFF, 0.61), (0x92BAFF, 0.8), (0xFFFFFF, 1)], 0.92
+        )
+    }
+    shade(tile, 15, 27, 0x152650, 0.27)
+    inside(tile) {
+        fade(
+            c, [(0xFFFFFF, 0), (0xF5F7FC, 0.4), (0xDFE5F1, 0.9), (0xCBD1E2, 1)],
+            from: CGPoint(x: 520, y: 112), to: CGPoint(x: 502, y: 950))
+        light(845, 640, 366, 0xFFFFFF, 0.61)
+        light(300, 849, 312, 0xFFFFFF, 0.67)
+        if !small { stroke(c, tile, 0x121E39, 19, 0.045) }
+    }
+    rim(tile, 5, [(0xFFFFFF, 0), (0xA4AED0, 0.41), (0xFFFFFF, 0.6), (0x9FA9CA, 1)], 0.65)
+    let back = panel(210)
+    let front = panel(455)
+    shade(back, 31, 56, 0x0B2367, 0.31)
+    shade(back, 8, 11, 0x0D1B65, 0.28)
+    inside(back) {
+        fade(
+            c, [(0x78CDFF, 0), (0x1F7CFF, 0.34), (0x233FE3, 0.66), (0x19098C, 0.94)],
+            from: CGPoint(x: 287, y: 182), to: CGPoint(x: 426, y: 781))
+        light(389, 320, 227, 0x4BC0FF, 0.86)
+        light(597, 243, 200, 0x796CFF, 0.99)
+        light(193, 689, 255, 0x703DFF, 0.57)
+        light(188, 396, 233, 0xD5F2FF, 0.41)
+        stroke(c, back, 0xE7F8FF, 28, 0.1)
+    }
+    edge(back)
+    shade(front, 21, 32, 0x131A5E, 0.25)
+    shade(front, 55, 77, 0x263789, 0.24)
+    inside(front) {
+        fade(
+            c, [(0xF7FBFF, 0), (0xB8D8FF, 0.29), (0x8CAFFF, 0.56), (0x5046D8, 0.91)],
+            from: CGPoint(x: 541, y: 206), to: CGPoint(x: 705, y: 742))
+        light(717, 288, 199, 0xFFFFFF, 0.77)
+        light(849, 520, 230, 0x978DFF, 0.88)
+        shade(back, 1, 63, 0x1730CD, 0.76)
+        light(528, 598, 205, 0x182FBF, 0.37)
+        light(600, 395, 277, 0x81B8FF, 0.31)
+        light(824, 443, 222, 0xB5C9FF, 0.55)
+        light(616, 778, 151, 0x9280FF, 0.59)
+        light(424, 349, 251, 0xFFFFFF, 0.56)
+        light(753, 688, 202, 0xDCEAFF, 0.4)
+        light(502, 791, 165, 0xB4DEFF, 0.69)
+        light(514, 753, 93, 0xF2F3FF, 0.46)
+        light(819, 628, 137, 0xDEE7FF, 0.64)
+        stroke(c, front, 0xECF7FF, 27, 0.09)
+    }
+    edge(front)
+    rim(
+        front, small ? 21 : 6,
+        [(0xFFFFFF, 0.10), (0xDEECFF, 0.25), (0x98B7FA, 0.46), (0xE6F6FF, 0.55), (0xBACAFF, 0.83), (0xFFFFFF, 1)], 0.72)
 }
+
 if !galleryOnly {
     try FileManager.default.createDirectory(
         at: output.appendingPathComponent("Layer.iconset"), withIntermediateDirectories: true)

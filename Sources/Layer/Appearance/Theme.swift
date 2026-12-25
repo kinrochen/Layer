@@ -110,38 +110,13 @@ struct ShellBackground: View {
     }
 }
 
-/// Reproduces the layered fold in the product mark at arbitrary scale.
+/// Use the same artwork as Finder and Settings at each display scale.
 struct LayerMark: View {
     var size: CGFloat = 26
     var body: some View {
-        Canvas { context, size in
-            context.scaleBy(x: size.width / 36, y: size.height / 36)
-            func sheet(_ y: CGFloat) -> Path {
-                Path { p in
-                    p.move(to: CGPoint(x: 2, y: y))
-                    p.addLine(to: CGPoint(x: 16, y: y - 6))
-                    p.addQuadCurve(to: CGPoint(x: 20, y: y - 6), control: CGPoint(x: 18, y: y - 7))
-                    p.addLine(to: CGPoint(x: 34, y: y))
-                    p.addLine(to: CGPoint(x: 20, y: y + 6))
-                    p.addQuadCurve(to: CGPoint(x: 16, y: y + 6), control: CGPoint(x: 18, y: y + 7))
-                    p.closeSubpath()
-                }
-            }
-            var base = sheet(24)
-            base.addRect(CGRect(x: 2, y: 12, width: 32, height: 12))
-            context.fill(base, with: .color(Color(0x2849AD)))
-            context.fill(sheet(18), with: .color(Color(0x90B4FF)))
-            context.fill(sheet(12), with: .color(Color(0x5179EA)))
-            context.fill(
-                Path { p in
-                    p.move(to: CGPoint(x: 2, y: 12))
-                    p.addLine(to: CGPoint(x: 16, y: 6))
-                    p.addQuadCurve(to: CGPoint(x: 20, y: 6), control: CGPoint(x: 18, y: 5))
-                    p.addLine(to: CGPoint(x: 22, y: 7))
-                    p.addLine(to: CGPoint(x: 6, y: 14))
-                    p.closeSubpath()
-                }, with: .color(Color(0xFFAC77)))
-        }.frame(width: size, height: size).accessibilityHidden(true)
+        if let icon = NSApp.applicationIconImage {
+            Image(nsImage: icon).resizable().frame(width: size, height: size).accessibilityHidden(true)
+        }
     }
 }
 

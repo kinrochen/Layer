@@ -3,247 +3,226 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Layer · Mac 上的灵感工作台</title>
-  <meta name="description" content="Layer 是 Mac 上随时能从屏幕边缘唤起的工作台。把图片、摘录、链接和文件放在一起，下次打开从原处继续。适用于 Apple 芯片 Mac。">
-  <meta name="theme-color" content="#d8ebfd">
+  <meta name="theme-color" content="#f8faff">
+  <title>Layer · 屏幕边缘的私人空间</title>
+  <meta name="description" content="Layer 是 Mac 屏幕边缘的私人空间。从不同应用收集截图、文字、链接和文件，按项目保存布局和笔记。资料保存在本机，无需账号。">
   <link rel="canonical" href="https://kinrochen.github.io/Layer/">
-  <meta property="og:type" content="website">
-  <meta property="og:title" content="Layer · Mac 上的灵感工作台">
-  <meta property="og:description" content="把图片、摘录、链接和文件放在一起，随时从上次停下的地方继续。">
-  <meta property="og:image" content="https://kinrochen.github.io/Layer/assets/board.webp">
+  <meta property="og:title" content="Layer · 屏幕边缘的私人空间">
+  <meta property="og:description" content="把截图、链接和文件放在一起，按项目保存布局和笔记。随时从 Mac 屏幕边缘唤出。">
   <meta property="og:url" content="https://kinrochen.github.io/Layer/">
-  <link rel="icon" href="assets/layer.png" type="image/png">
-  <link rel="preload" href="assets/morning.webp" as="image" fetchpriority="high" media="(min-width: 768px) and (prefers-color-scheme: light)">
-  <link rel="preload" href="assets/morning-small.webp" as="image" fetchpriority="high" media="(max-width: 767px) and (prefers-color-scheme: light)">
+  <meta property="og:type" content="website">
+  <meta property="og:image" content="https://kinrochen.github.io/Layer/assets/share.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Layer · 屏幕边缘的私人空间，照片、便笺和列车时刻表摆放在一起">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" type="image/png" sizes="16x16" href="assets/layer-16.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="assets/layer-32.png">
+  <link rel="icon" type="image/png" sizes="128x128" href="assets/layer.png">
+  <link rel="preload" as="image" href="assets/lake.webp" fetchpriority="high">
   <link rel="stylesheet" href="style.css">
-  <script src="release.js" defer></script>
-  <script src="site.js" defer></script>
+  <script defer src="release.js"></script>
+  <script defer src="site.js"></script>
 </head>
 <body>
   <a class="skip" href="#features">跳到功能介绍</a>
-  <header class="header">
-    <div class="header-inner">
-      <a class="brand" href="#overview" aria-label="Layer 首页"><img src="assets/layer.png" alt="" width="44" height="44">Layer</a>
-      <nav id="navigation" aria-label="页面导航">
-        <a href="#overview" aria-current="location">概览</a>
-        <a href="#features">功能亮点</a>
-        <a href="#plugins">工作台插件</a>
-        <a href="#faq">常见问题</a>
-      </nav>
-      <div class="head-actions">
-        <button class="icon-button theme" aria-label="切换深浅外观" title="切换深浅外观"><svg class="icon" aria-hidden="true"><use href="#Moon"/></svg></button>
-        <a href="#download" class="button primary small" data-download><svg class="icon" aria-hidden="true"><use href="#DownloadSimple"/></svg> 下载</a>
-        <button class="icon-button menu" aria-controls="navigation" aria-expanded="false" aria-label="导航菜单"><svg class="icon" aria-hidden="true"><use href="#List"/></svg></button>
+  <header>
+    <nav class="frame" aria-label="主导航">
+      <a class="brand" href="#overview" aria-label="Layer 首页" aria-current="location"><img src="assets/layer.png" width="42" height="42" alt="">Layer</a>
+      <div class="links">
+        <a href="#features">功能</a>
+        <a href="#plugins">插件</a>
+        <a href="#help">常见问题</a>
       </div>
-    </div>
+      <a class="github" href="https://github.com/kinrochen/Layer" aria-label="Layer 的 GitHub 仓库"><svg class="icon" aria-hidden="true"><use href="#GitHub"/></svg> <span>GitHub</span> <svg class="icon" aria-hidden="true"><use href="#ArrowUpRight"/></svg></a>
+    </nav>
   </header>
 
   <main>
-    <section class="hero" id="overview" aria-labelledby="headline">
-      <div class="intro">
-        <h1 id="headline">Mac 上的灵感工作台</h1>
-        <p>把图片、摘录、链接和文件放在一起，<br class="mobile-break">随时从上次停下的地方继续。</p>
-        <div class="actions">
-          <a class="button primary" href="#download" data-download><svg class="icon" aria-hidden="true"><use href="#Apple"/></svg> 下载 Mac 版</a>
-          <button class="button frosted" id="tour"><svg class="icon" aria-hidden="true"><use href="#PlayCircle"/></svg> 观看演示</button>
+    <section class="cover" id="overview" aria-labelledby="title">
+      <div class="frame">
+        <div class="headline">
+          <h1 id="title">屏幕边缘的<br>私人空间</h1>
+          <p class="lead">把截图、链接和文件拖到 Mac 屏幕边缘。<br>在 Layer 里，每个项目都有自己的空间。<br>下次打开，资料和笔记还在原来的位置。</p>
+          <div class="actions">
+            <a class="button primary" href="#get" data-action><svg class="icon" aria-hidden="true"><use href="#Apple"/></svg> <span>获取 Layer</span></a>
+            <a class="button glass" href="https://github.com/kinrochen/Layer/blob/main/docs/使用指南.md">使用指南 <svg class="icon" aria-hidden="true"><use href="#ArrowUpRight"/></svg></a>
+          </div>
+          <p class="system"><span data-version>Layer</span><i></i>macOS 14+<i></i>Apple 芯片<i></i>免费开源</p>
         </div>
+
+        <figure class="collection" role="img" aria-label="资料摆放示意。海边列车的照片、取景笔记和时刻表放在一起。">
+          <div class="photo glass">
+            <img src="assets/coastal-line.webp" alt="" width="1008" height="672" fetchpriority="high">
+            <div>海岸列车.jpg</div>
+          </div>
+          <div class="memo glass">
+            <small><svg class="icon" aria-hidden="true"><use href="#NotePencil"/></svg> 便笺</small>
+            <p>16:40 的慢车，<br>记得坐左边靠窗。</p>
+          </div>
+          <div class="timetable glass">
+            <span><svg class="icon" aria-hidden="true"><use href="#FilePdf"/></svg></span>
+            <div>列车时刻表.pdf<small>PDF 文档</small></div>
+          </div>
+        </figure>
       </div>
+    </section>
 
-      <div class="workspace" aria-label="Layer 互动演示" role="group">
-        <div class="window-bar">
-          <div class="traffic" aria-hidden="true"><i></i><i></i><i></i></div>
-          <div class="segmented" role="group" aria-label="切换空间视图">
-            <button aria-pressed="true" data-view="board"><svg class="icon" aria-hidden="true"><use href="#SquaresFour"/></svg> 工作台</button>
-            <button aria-pressed="false" data-view="folders"><svg class="icon" aria-hidden="true"><use href="#Folder"/></svg> 工作夹</button>
-            <button aria-pressed="false" data-view="months"><svg class="icon" aria-hidden="true"><use href="#CalendarBlank"/></svg> 月份</button>
-            <button aria-pressed="false" data-view="years"><svg class="icon" aria-hidden="true"><use href="#CalendarDots"/></svg> 年份</button>
-          </div>
-          <div class="window-tools">
-            <button class="icon-button" id="reset" aria-label="还原卡片位置" title="还原卡片位置"><svg class="icon" aria-hidden="true"><use href="#ArrowCounterClockwise"/></svg></button>
-            <button class="icon-button" id="enlarge" aria-label="查看软件实图" title="查看软件实图"><svg class="icon" aria-hidden="true"><use href="#ArrowsOutSimple"/></svg></button>
-          </div>
-        </div>
-
-        <div class="canvas" aria-label="旅行灵感示例" role="group">
-          <button class="item picture main-photo" data-preview="meadow" aria-label="山谷木屋.jpg，预览照片">
-            <img draggable="false" src="assets/meadow-tile.webp" srcset="assets/meadow-small.webp 420w, assets/meadow-tile.webp 740w" sizes="(max-width: 767px) 46vw, 340px" width="740" height="493" alt="阳光下的山谷木屋和高山草甸">
-            <span class="filename">山谷木屋.jpg <svg class="icon" aria-hidden="true"><use href="#DotsThree"/></svg></span>
-          </button>
-          <button class="item note" data-preview="note" aria-label="摘录，下次去山里，别忘了带胶片机。今天 09:41">
-            <span class="note-label"><svg class="icon" aria-hidden="true"><use href="#QuotesFill"/></svg> 摘录</span>
-            <span class="note-content">下次去山里，<br>别忘了带胶片机。</span>
-            <span class="note-date">今天 09:41</span>
-          </button>
-          <a class="item file link-card" href="https://unsplash.com/t/nature" target="_blank" rel="noopener noreferrer" draggable="false" title="在新标签页打开 Unsplash">
-            <span class="compass" aria-hidden="true"><svg class="icon" aria-hidden="true"><use href="#Compass"/></svg></span>
-            <span>Nature · Unsplash<small>unsplash.com</small></span>
-            <svg class="icon" aria-hidden="true"><use href="#ArrowUpRight"/></svg>
-          </a>
-          <button class="item picture stack" data-preview="coast" aria-label="3 海岸线，翻看照片">
-            <span class="stack-cover">
-              <img draggable="false" src="assets/coast-tile.webp" width="510" height="340" alt="晚霞中的海岸灯塔">
-              <span class="count"><svg class="icon" aria-hidden="true"><use href="#Stack"/></svg> 3</span>
-              <span class="filename">海岸线 <svg class="icon" aria-hidden="true"><use href="#DotsThree"/></svg></span>
-            </span>
-          </button>
-          <a class="item file pdf" href="assets/guide.pdf" target="_blank" rel="noopener" draggable="false" title="在新标签页打开放映手册">
-            <svg class="icon" aria-hidden="true"><use href="#FilePdf"/></svg>
-            <span>放映手册.pdf<small>PDF 文档 · 1.4 MB</small></span>
-            <svg class="icon" aria-hidden="true"><use href="#ArrowUpRight"/></svg>
+    <section class="space frame" id="features" aria-label="空间功能">
+      <article class="feature">
+        <h2><button id="show-canvas" aria-controls="canvas" aria-expanded="true"><svg class="icon" aria-hidden="true"><use href="#SquaresFour"/></svg> 自由画布 <svg class="icon" aria-hidden="true"><use href="#Plus"/></svg></button></h2>
+        <div id="canvas" class="detail" aria-labelledby="show-canvas">
+          <p>把图片、PDF 和摘录并排放好，对照着看。选中多张卡片按 ⌘G 叠放，按空格逐张翻看。</p>
+          <div class="shortcut"><kbd>⌥</kbd><kbd>⇧</kbd><kbd>空格</kbd> 唤出或收起空间</div>
+          <a class="still" href="assets/board.webp" aria-label="放大查看自由画布截图">
+            <img src="assets/board.webp" width="2048" height="1152" loading="lazy" fetchpriority="low" alt="自由画布上并排放着影展海报、场地链接、手册和摘录">
           </a>
         </div>
+      </article>
+      <article class="feature">
+        <h2><button id="show-preview" aria-controls="preview" aria-expanded="true"><svg class="icon" aria-hidden="true"><use href="#Eye"/></svg> 快速预览 <svg class="icon" aria-hidden="true"><use href="#Plus"/></svg></button></h2>
+        <div id="preview" class="detail" aria-labelledby="show-preview">
+          <p>在空间里查看图片、文稿和表格，也能播放音视频。选中几份资料后，用方向键在它们之间切换。</p>
+          <div class="shortcut"><kbd>空格</kbd> 打开预览 <kbd>←</kbd><kbd>→</kbd> 切换资料</div>
+          <a class="still" href="assets/markdown.webp" aria-label="放大查看笔记预览截图">
+            <img src="assets/markdown.webp" width="1660" height="1374" loading="lazy" fetchpriority="low" alt="在 Layer 里阅读排版后的 Markdown 放映笔记">
+          </a>
+        </div>
+      </article>
+      <article class="feature">
+        <h2><button id="show-tray" aria-controls="tray" aria-expanded="true"><svg class="icon" aria-hidden="true"><use href="#TrayArrowUp"/></svg> 多选托盘 <svg class="icon" aria-hidden="true"><use href="#Plus"/></svg></button></h2>
+        <div id="tray" class="detail" aria-labelledby="show-tray">
+          <p>把文字、链接和附件一起带到其他应用。点一下复制单项，按住一行就能拖出，拖动分组标题可以一次取用整组。</p>
+          <div class="shortcut"><kbd>⇧</kbd><kbd>⌘</kbd><kbd>C</kbd> 打开多选托盘</div>
+          <a class="still" href="assets/v135-batch.webp" aria-label="放大查看多选托盘截图">
+            <img src="assets/v135-batch.webp" width="720" height="860" loading="lazy" fetchpriority="low" alt="托盘把文字与链接、附件分成两组，支持整组取用">
+          </a>
+        </div>
+      </article>
+      <article class="feature">
+        <h2><button id="show-note" aria-controls="note" aria-expanded="true"><svg class="icon" aria-hidden="true"><use href="#FolderOpen"/></svg> 工作夹与续记 <svg class="icon" aria-hidden="true"><use href="#Plus"/></svg></button></h2>
+        <div id="note" class="detail" aria-labelledby="show-note">
+          <p>每个工作夹单独保留资料的位置和画布缩放比例。在续记里写下进度和待办，下次打开就能看到，也可以按关键词查找。</p>
+          <div class="shortcut"><kbd>⌘</kbd><kbd>S</kbd> 存为工作夹 <kbd>⌘</kbd><kbd>R</kbd> 打开续记</div>
+          <a class="still" href="assets/journal.webp" aria-label="放大查看工作夹续记截图">
+            <img src="assets/journal.webp" width="1440" height="800" loading="lazy" fetchpriority="low" alt="蓝调时刻工作夹中的续记，提醒下次试试最后一班船离开时的光线">
+          </a>
+        </div>
+      </article>
+      <article class="feature">
+        <h2><button id="show-history" aria-controls="history" aria-expanded="true"><svg class="icon" aria-hidden="true"><use href="#CalendarDots"/></svg> 时间回顾 <svg class="icon" aria-hidden="true"><use href="#Plus"/></svg></button></h2>
+        <div id="history" class="detail" aria-labelledby="show-history">
+          <p>双指捏合缩小，按月或按年浏览所有工作夹。选择某一天，查看当天的资料和续记。按回车回到资料所在的位置。</p>
+          <div class="shortcut"><kbd>⌘</kbd><kbd>3</kbd> 按月查看 <kbd>⌘</kbd><kbd>4</kbd> 按年查看</div>
+          <a class="still" href="assets/months.webp" aria-label="放大查看按月回顾截图">
+            <img src="assets/months.webp" width="2048" height="1152" loading="lazy" fetchpriority="low" alt="时间线按月份整理资料缩略图和当时留下的续记">
+          </a>
+        </div>
+      </article>
+    </section>
 
-        <button class="native-view" aria-label="放大查看当前界面" hidden><img alt=""></button>
-        <div class="workspace-foot">
-          <span><svg class="icon" aria-hidden="true"><use href="#Folder"/></svg> 旅行灵感</span>
-          <span class="hint"><svg class="icon" aria-hidden="true"><use href="#HandGrabbing"/></svg> <span id="board-hint" aria-live="polite">拖动卡片，点击预览</span></span>
-          <span class="item-total">7 项</span>
+    <section id="plugins" class="plugins" aria-labelledby="plugin-title">
+      <div class="frame">
+        <div class="section-title">
+          <h2 id="plugin-title">空间插件</h2>
+          <p>插件直接在画布上运行。不同工作夹可以各自保存数据，也可以共享进度。</p>
+        </div>
+        <div class="pair">
+          <article class="glass night">
+            <a class="still" href="assets/v142-ride.webp" aria-label="放大查看夜班列车插件截图">
+              <img src="assets/v142-ride.webp" width="1032" height="764" loading="lazy" fetchpriority="low" alt="夜班列车前往江之岛。日落时的日本海岸线和专注倒计时">
+            </a>
+            <div>
+              <h3>夜班列车 · 专注计时</h3>
+              <p>自选线路和专注时长，沿途风景随计时进度变化。每次完成后，可以把任务、时长和留言保存为车票。</p>
+              <a class="text-link" href="https://github.com/kinrochen/Layer/blob/main/docs/夜班列车.md">查看五条线路 <svg class="icon" aria-hidden="true"><use href="#ArrowUpRight"/></svg></a>
+            </div>
+          </article>
+          <article class="glass custom">
+            <a class="still" href="assets/v142-plugin-library.webp" aria-label="放大查看插件设置截图">
+              <img src="assets/v142-plugin-library.webp" width="1232" height="720" loading="lazy" fetchpriority="low" alt="Layer 插件设置中的复制开发规范与安装本地插件入口">
+            </a>
+            <div>
+              <h3>自定义插件</h3>
+              <p>用 HTML、CSS 和 JavaScript 开发本地插件，导入后即可离线运行。内置开发规范可直接复制给 AI 编程工具。</p>
+              <a class="text-link" href="https://github.com/kinrochen/Layer/tree/main/PluginKit">开发指南与示例模板 <svg class="icon" aria-hidden="true"><use href="#ArrowUpRight"/></svg></a>
+            </div>
+          </article>
         </div>
       </div>
     </section>
 
-    <section id="features" class="features content" aria-labelledby="feature-title">
-      <h2 id="feature-title">随手收好，下次接着做。</h2>
-      <div class="feature-grid">
-        <div class="steps">
-          <details name="features" open data-shot="board">
-            <summary><svg class="icon" aria-hidden="true"><use href="#SidebarSimple"/></svg> 从屏幕边缘唤起</summary>
-            <p>把指针停在屏边把手上 0.4 秒，或按 <kbd>⌥ ⇧ 空格</kbd> 唤起 Layer。把刚找到的图片、文件拖进来，粘贴链接和文字。</p>
-          </details>
-          <details name="features" data-shot="v131-space">
-            <summary><svg class="icon" aria-hidden="true"><use href="#FrameCorners"/></svg> 按空格看细节</summary>
-            <p>选中卡片按空格，放大看图、读 PDF、查看网页文件。用左右方向键翻看，关掉预览就能回到原来的位置。</p>
-          </details>
-          <details name="features" data-shot="v135-pair">
-            <summary><svg class="icon" aria-hidden="true"><use href="#Tray"/></svg> 用托盘带走资料</summary>
-            <p>选好要用的资料，按 <kbd>⇧ ⌘ C</kbd> 打开多选托盘。点一行就能复制，按住还能直接拖进正在写的文档。</p>
-          </details>
-          <details name="features" data-shot="folders">
-            <summary><svg class="icon" aria-hidden="true"><use href="#FolderOpen"/></svg> 记住上次的进度</summary>
-            <p>按 <kbd>⌘ S</kbd> 存为工作夹，用 <kbd>⌘ R</kbd> 写下续记。下次打开，卡片的位置、画布的缩放和你写的下一步都还在。</p>
-          </details>
-          <details name="features" data-shot="days">
-            <summary><svg class="icon" aria-hidden="true"><use href="#CalendarDots"/></svg> 按时间找回来</summary>
-            <p>双指捏合，从工作台退到工作夹，再到月份和年份。选中一天，就能一起回看当天放进来的资料和续记。</p>
-          </details>
-        </div>
-        <button class="feature-media" aria-label="放大查看软件界面">
-          <img src="assets/board.webp" width="2048" height="1152" loading="lazy" alt="Layer 的潮汐影展工作台，图文和放映手册并排铺开">
-          <span class="expand"><svg class="icon" aria-hidden="true"><use href="#ArrowsOutSimple"/></svg></span>
-        </button>
+    <section class="frame help" id="help" aria-labelledby="faq-title">
+      <div>
+        <h2 id="faq-title">常见问题</h2>
+        <a class="text-link" href="https://github.com/kinrochen/Layer/issues">反馈问题 <svg class="icon" aria-hidden="true"><use href="#ArrowUpRight"/></svg></a>
+      </div>
+      <div class="questions">
+        <details>
+          <summary>怎样唤出或收起空间？ <svg class="icon" aria-hidden="true"><use href="#Plus"/></svg></summary>
+          <p>将指针停在屏幕边缘的把手上，默认 0.4 秒后展开空间。点击菜单栏里的 Layer 图标，或按 ⌥ ⇧ 空格，随时唤出或收起。把手位置和悬停时间都可以调整。</p>
+        </details>
+        <details>
+          <summary>需要账号吗？会记录剪贴板吗？ <svg class="icon" aria-hidden="true"><use href="#Plus"/></svg></summary>
+          <p>无需注册，资料保存在本机。Layer 只保存你主动添加的内容，不记录剪贴板历史。</p>
+        </details>
+        <details>
+          <summary>删除卡片会删除原文件吗？ <svg class="icon" aria-hidden="true"><use href="#Plus"/></svg></summary>
+          <p>不会。PDF、Word 等普通文件默认只保留引用，原件仍在访达中。备份时请单独保存原文件。</p>
+        </details>
+        <details>
+          <summary>插件能访问哪些数据？ <svg class="icon" aria-hidden="true"><use href="#Plus"/></svg></summary>
+          <p>插件只能读写已获授权的自身数据，无法联网、读取其他卡片或访问剪贴板。</p>
+        </details>
+        <details>
+          <summary>怎样备份工作夹和插件？ <svg class="icon" aria-hidden="true"><use href="#Plus"/></svg></summary>
+          <p>在「设置 → 存储与备份」中选择整库备份。备份包含工作夹、插件位置和已保存的插件数据。插件程序需另行保留，恢复后需重新授权。</p>
+        </details>
       </div>
     </section>
 
-    <section id="plugins" class="plugin content" aria-labelledby="plugin-title">
-      <div class="plugin-copy">
-        <span class="plugin-label"><svg class="icon" aria-hidden="true"><use href="#PuzzlePiece"/></svg> 工作台插件</span>
-        <h2 id="plugin-title">坐一趟夜班列车</h2>
-        <p>选一条线路，写下这段时间想做的事。让窗外的风景陪你专注一程，到站后留句话，收好这张车票。</p>
-        <div class="segmented" role="group" aria-label="查看夜班列车界面">
-          <button data-train="v142-coast" aria-pressed="false">选路线</button>
-          <button data-train="v142-ride" aria-pressed="true">旅途中</button>
-          <button data-train="v142-ticket" aria-pressed="false">车票夹</button>
+    <section id="get" class="frame glass obtain" aria-labelledby="get-title">
+      <div class="identity">
+        <img src="assets/layer.png" width="86" height="86" alt="">
+        <div>
+          <h2 id="get-title">获取 Layer</h2>
+          <p>Apple 芯片 · macOS 14 或更高版本</p>
         </div>
       </div>
-      <button class="train" aria-label="放大查看夜班列车界面">
-        <img src="assets/v142-ride.webp" width="1032" height="764" loading="lazy" alt="夜班列车行经日本海岸线，显示专注倒计时">
-      </button>
-    </section>
-
-    <section id="faq" class="faq content" aria-labelledby="faq-title">
-      <h2 id="faq-title">常见问题</h2>
-      <div class="answers">
-        <details id="download">
-          <summary>哪些 Mac 可以使用 Layer？</summary>
-          <p>Layer 适用于搭载 Apple 芯片、运行 macOS 14 或更高版本的 Mac，界面为简体中文。</p>
-          <p class="availability">Mac 版安装包尚未开放下载。</p>
-        </details>
-        <details>
-          <summary>安装后，在哪里打开 Layer？</summary>
-          <p>解压 ZIP，把 Layer 拖到「应用程序」后打开。它常驻菜单栏，默认不出现在程序坞。点菜单栏的叠层图标，或按 <kbd>⌥ ⇧ 空格</kbd> 就能唤起或收起工作台。</p>
-        </details>
-        <details>
-          <summary>需要注册吗？会记录剪贴板吗？</summary>
-          <p>无需账号。Layer 只收取你主动拖入、粘贴或添加的内容，不记录剪贴板历史。资料保存在本机，图片识字和相关资料功能默认关闭。</p>
-        </details>
-        <details>
-          <summary>移除卡片会删除原文件吗？</summary>
-          <p>不会。普通文件默认只保留引用，移除卡片不影响访达里的原件。备份资料库时，请一并另存这些原文件。</p>
-        </details>
-        <details>
-          <summary>如何安装「夜班列车」或自己的插件？</summary>
-          <p>点工作台的「＋」，在「插件」里选择「安装夜班列车」。要制作自己的插件，可在「设置 → 插件」复制开发规范，再用「安装本地插件」选择 .layerplugin 文件夹。请只安装来源可信的插件。</p>
-        </details>
+      <div class="access">
+        <p data-status>安装包尚未发布，目前可从源码构建。</p>
+        <a class="button primary" data-build href="https://github.com/kinrochen/Layer#本地构建"><svg class="icon" aria-hidden="true"><use href="#GitHub"/></svg> 构建指南 <svg class="icon" aria-hidden="true"><use href="#ArrowUpRight"/></svg></a>
+        <a class="button primary" data-install hidden href="https://github.com/kinrochen/Layer/releases"><svg class="icon" aria-hidden="true"><use href="#Apple"/></svg> 下载 Mac 版</a>
       </div>
     </section>
   </main>
 
-  <footer class="content">
-    <a class="brand" href="#overview"><img src="assets/layer.png" alt="" width="36" height="36">Layer</a>
-    <span>macOS <span data-version></span></span>
-    <a class="repo" href="https://github.com/kinrochen/Layer">GitHub</a>
-    <a class="back" href="#overview">回到顶部 <svg class="icon" aria-hidden="true"><use href="#ArrowUp"/></svg></a>
+  <footer class="frame">
+    <span>Layer</span>
+    <a href="https://github.com/kinrochen/Layer/blob/main/LICENSE">MIT License</a>
+    <a href="https://github.com/kinrochen/Layer/releases">版本记录 <svg class="icon" aria-hidden="true"><use href="#ArrowUpRight"/></svg></a>
+    <a href="#overview">回到顶部 <svg class="icon" aria-hidden="true"><use href="#ArrowUp"/></svg></a>
   </footer>
 
-  <dialog class="release" aria-labelledby="release-title" aria-describedby="release-info">
-    <button class="close icon-button" aria-label="关闭"><svg class="icon" aria-hidden="true"><use href="#X"/></svg></button>
-    <img src="assets/layer.png" width="90" height="90" alt="">
-    <h2 id="release-title">Layer <span data-version></span></h2>
-    <p>Apple 芯片 · macOS 14 或更高版本</p>
-    <p id="release-info">安装包尚未开放下载。<br>你可以先看看 Layer 在 Mac 上如何工作。</p>
-    <button class="button primary" id="release-tour"><svg class="icon" aria-hidden="true"><use href="#PlayCircle"/></svg> 观看演示</button>
-    <a class="build-link" href="https://github.com/kinrochen/Layer#本地构建">从源码构建</a>
+  <dialog aria-label="应用截图">
+    <button aria-label="关闭大图" autofocus><svg class="icon" aria-hidden="true"><use href="#X"/></svg></button>
+    <img alt="">
   </dialog>
-
-  <dialog class="viewer" aria-labelledby="viewer-title">
-    <div class="viewer-bar">
-      <h2 id="viewer-title"></h2>
-      <button class="close icon-button" aria-label="关闭预览"><svg class="icon" aria-hidden="true"><use href="#X"/></svg></button>
-    </div>
-    <div class="viewer-stage">
-      <img alt="" hidden>
-      <blockquote hidden></blockquote>
-    </div>
-    <p class="viewer-caption"></p>
-    <div class="viewer-nav">
-      <button class="icon-button" id="previous" aria-label="上一张"><svg class="icon" aria-hidden="true"><use href="#CaretLeft"/></svg></button>
-      <span aria-live="polite"></span>
-      <button class="icon-button" id="next" aria-label="下一张"><svg class="icon" aria-hidden="true"><use href="#CaretRight"/></svg></button>
-      <button class="icon-button" id="play" aria-label="播放演示"><svg class="icon" aria-hidden="true"><use href="#PlayFill"/></svg></button>
-    </div>
-  </dialog>
-  <!-- Local icon sprite: Phosphor Icons (MIT) and Simple Icons (Apple). -->
+  <!-- Phosphor Icons (MIT), Simple Icons (Apple and GitHub) -->
   <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
-<symbol id="Moon" viewBox="0 0 256 256"><path d="M233.54,142.23a8,8,0,0,0-8-2,88.08,88.08,0,0,1-109.8-109.8,8,8,0,0,0-10-10,104.84,104.84,0,0,0-52.91,37A104,104,0,0,0,136,224a103.09,103.09,0,0,0,62.52-20.88,104.84,104.84,0,0,0,37-52.91A8,8,0,0,0,233.54,142.23ZM188.9,190.34A88,88,0,0,1,65.66,67.11a89,89,0,0,1,31.4-26A106,106,0,0,0,96,56,104.11,104.11,0,0,0,200,160a106,106,0,0,0,14.92-1.06A89,89,0,0,1,188.9,190.34Z"/></symbol>
-<symbol id="DownloadSimple" viewBox="0 0 256 256"><path d="M224,144v64a8,8,0,0,1-8,8H40a8,8,0,0,1-8-8V144a8,8,0,0,1,16,0v56H208V144a8,8,0,0,1,16,0Zm-101.66,5.66a8,8,0,0,0,11.32,0l40-40a8,8,0,0,0-11.32-11.32L136,124.69V32a8,8,0,0,0-16,0v92.69L93.66,98.34a8,8,0,0,0-11.32,11.32Z"/></symbol>
-<symbol id="List" viewBox="0 0 256 256"><path d="M224,128a8,8,0,0,1-8,8H40a8,8,0,0,1,0-16H216A8,8,0,0,1,224,128ZM40,72H216a8,8,0,0,0,0-16H40a8,8,0,0,0,0,16ZM216,184H40a8,8,0,0,0,0,16H216a8,8,0,0,0,0-16Z"/></symbol>
-<symbol id="Apple" viewBox="0 0 24 24"><path d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"/></symbol>
-<symbol id="PlayCircle" viewBox="0 0 256 256"><path d="M128,24A104,104,0,1,0,232,128,104.11,104.11,0,0,0,128,24Zm0,192a88,88,0,1,1,88-88A88.1,88.1,0,0,1,128,216Zm48.24-94.78-64-40A8,8,0,0,0,100,88v80a8,8,0,0,0,12.24,6.78l64-40a8,8,0,0,0,0-13.56ZM116,153.57V102.43L156.91,128Z"/></symbol>
-<symbol id="SquaresFour" viewBox="0 0 256 256"><path d="M104,40H56A16,16,0,0,0,40,56v48a16,16,0,0,0,16,16h48a16,16,0,0,0,16-16V56A16,16,0,0,0,104,40Zm0,64H56V56h48v48Zm96-64H152a16,16,0,0,0-16,16v48a16,16,0,0,0,16,16h48a16,16,0,0,0,16-16V56A16,16,0,0,0,200,40Zm0,64H152V56h48v48Zm-96,32H56a16,16,0,0,0-16,16v48a16,16,0,0,0,16,16h48a16,16,0,0,0,16-16V152A16,16,0,0,0,104,136Zm0,64H56V152h48v48Zm96-64H152a16,16,0,0,0-16,16v48a16,16,0,0,0,16,16h48a16,16,0,0,0,16-16V152A16,16,0,0,0,200,136Zm0,64H152V152h48v48Z"/></symbol>
-<symbol id="Folder" viewBox="0 0 256 256"><path d="M216,72H131.31L104,44.69A15.86,15.86,0,0,0,92.69,40H40A16,16,0,0,0,24,56V200.62A15.4,15.4,0,0,0,39.38,216H216.89A15.13,15.13,0,0,0,232,200.89V88A16,16,0,0,0,216,72ZM40,56H92.69l16,16H40ZM216,200H40V88H216Z"/></symbol>
-<symbol id="CalendarBlank" viewBox="0 0 256 256"><path d="M208,32H184V24a8,8,0,0,0-16,0v8H88V24a8,8,0,0,0-16,0v8H48A16,16,0,0,0,32,48V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V48A16,16,0,0,0,208,32ZM72,48v8a8,8,0,0,0,16,0V48h80v8a8,8,0,0,0,16,0V48h24V80H48V48ZM208,208H48V96H208V208Z"/></symbol>
-<symbol id="CalendarDots" viewBox="0 0 256 256"><path d="M208,32H184V24a8,8,0,0,0-16,0v8H88V24a8,8,0,0,0-16,0v8H48A16,16,0,0,0,32,48V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V48A16,16,0,0,0,208,32ZM72,48v8a8,8,0,0,0,16,0V48h80v8a8,8,0,0,0,16,0V48h24V80H48V48ZM208,208H48V96H208V208Zm-68-76a12,12,0,1,1-12-12A12,12,0,0,1,140,132Zm44,0a12,12,0,1,1-12-12A12,12,0,0,1,184,132ZM96,172a12,12,0,1,1-12-12A12,12,0,0,1,96,172Zm44,0a12,12,0,1,1-12-12A12,12,0,0,1,140,172Zm44,0a12,12,0,1,1-12-12A12,12,0,0,1,184,172Z"/></symbol>
-<symbol id="ArrowCounterClockwise" viewBox="0 0 256 256"><path d="M224,128a96,96,0,0,1-94.71,96H128A95.38,95.38,0,0,1,62.1,197.8a8,8,0,0,1,11-11.63A80,80,0,1,0,71.43,71.39a3.07,3.07,0,0,1-.26.25L44.59,96H72a8,8,0,0,1,0,16H24a8,8,0,0,1-8-8V56a8,8,0,0,1,16,0V85.8L60.25,60A96,96,0,0,1,224,128Z"/></symbol>
-<symbol id="ArrowsOutSimple" viewBox="0 0 256 256"><path d="M216,48V96a8,8,0,0,1-16,0V67.31l-50.34,50.35a8,8,0,0,1-11.32-11.32L188.69,56H160a8,8,0,0,1,0-16h48A8,8,0,0,1,216,48ZM106.34,138.34,56,188.69V160a8,8,0,0,0-16,0v48a8,8,0,0,0,8,8H96a8,8,0,0,0,0-16H67.31l50.35-50.34a8,8,0,0,0-11.32-11.32Z"/></symbol>
-<symbol id="DotsThree" viewBox="0 0 256 256"><path d="M140,128a12,12,0,1,1-12-12A12,12,0,0,1,140,128Zm56-12a12,12,0,1,0,12,12A12,12,0,0,0,196,116ZM60,116a12,12,0,1,0,12,12A12,12,0,0,0,60,116Z"/></symbol>
-<symbol id="QuotesFill" viewBox="0 0 256 256"><path d="M116,72v88a48.05,48.05,0,0,1-48,48,8,8,0,0,1,0-16,32,32,0,0,0,32-32v-8H40a16,16,0,0,1-16-16V72A16,16,0,0,1,40,56h60A16,16,0,0,1,116,72ZM216,56H156a16,16,0,0,0-16,16v64a16,16,0,0,0,16,16h60v8a32,32,0,0,1-32,32,8,8,0,0,0,0,16,48.05,48.05,0,0,0,48-48V72A16,16,0,0,0,216,56Z"/></symbol>
-<symbol id="Compass" viewBox="0 0 256 256"><path d="M128,24A104,104,0,1,0,232,128,104.11,104.11,0,0,0,128,24Zm0,192a88,88,0,1,1,88-88A88.1,88.1,0,0,1,128,216ZM172.42,72.84l-64,32a8.05,8.05,0,0,0-3.58,3.58l-32,64A8,8,0,0,0,80,184a8.1,8.1,0,0,0,3.58-.84l64-32a8.05,8.05,0,0,0,3.58-3.58l32-64a8,8,0,0,0-10.74-10.74ZM138,138,97.89,158.11,118,118l40.15-20.07Z"/></symbol>
+<symbol id="GitHub" viewBox="0 0 24 24"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></symbol>
 <symbol id="ArrowUpRight" viewBox="0 0 256 256"><path d="M200,64V168a8,8,0,0,1-16,0V83.31L69.66,197.66a8,8,0,0,1-11.32-11.32L172.69,72H88a8,8,0,0,1,0-16H192A8,8,0,0,1,200,64Z"/></symbol>
-<symbol id="Stack" viewBox="0 0 256 256"><path d="M230.91,172A8,8,0,0,1,228,182.91l-96,56a8,8,0,0,1-8.06,0l-96-56A8,8,0,0,1,36,169.09l92,53.65,92-53.65A8,8,0,0,1,230.91,172ZM220,121.09l-92,53.65L36,121.09A8,8,0,0,0,28,134.91l96,56a8,8,0,0,0,8.06,0l96-56A8,8,0,1,0,220,121.09ZM24,80a8,8,0,0,1,4-6.91l96-56a8,8,0,0,1,8.06,0l96,56a8,8,0,0,1,0,13.82l-96,56a8,8,0,0,1-8.06,0l-96-56A8,8,0,0,1,24,80Zm23.88,0L128,126.74,208.12,80,128,33.26Z"/></symbol>
+<symbol id="Apple" viewBox="0 0 24 24"><path d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"/></symbol>
+<symbol id="NotePencil" viewBox="0 0 256 256"><path d="M229.66,58.34l-32-32a8,8,0,0,0-11.32,0l-96,96A8,8,0,0,0,88,128v32a8,8,0,0,0,8,8h32a8,8,0,0,0,5.66-2.34l96-96A8,8,0,0,0,229.66,58.34ZM124.69,152H104V131.31l64-64L188.69,88ZM200,76.69,179.31,56,192,43.31,212.69,64ZM224,128v80a16,16,0,0,1-16,16H48a16,16,0,0,1-16-16V48A16,16,0,0,1,48,32h80a8,8,0,0,1,0,16H48V208H208V128a8,8,0,0,1,16,0Z"/></symbol>
 <symbol id="FilePdf" viewBox="0 0 256 256"><path d="M224,152a8,8,0,0,1-8,8H192v16h16a8,8,0,0,1,0,16H192v16a8,8,0,0,1-16,0V152a8,8,0,0,1,8-8h32A8,8,0,0,1,224,152ZM92,172a28,28,0,0,1-28,28H56v8a8,8,0,0,1-16,0V152a8,8,0,0,1,8-8H64A28,28,0,0,1,92,172Zm-16,0a12,12,0,0,0-12-12H56v24h8A12,12,0,0,0,76,172Zm88,8a36,36,0,0,1-36,36H112a8,8,0,0,1-8-8V152a8,8,0,0,1,8-8h16A36,36,0,0,1,164,180Zm-16,0a20,20,0,0,0-20-20h-8v40h8A20,20,0,0,0,148,180ZM40,112V40A16,16,0,0,1,56,24h96a8,8,0,0,1,5.66,2.34l56,56A8,8,0,0,1,216,88v24a8,8,0,0,1-16,0V96H152a8,8,0,0,1-8-8V40H56v72a8,8,0,0,1-16,0ZM160,80h28.69L160,51.31Z"/></symbol>
-<symbol id="HandGrabbing" viewBox="0 0 256 256"><path d="M188,80a27.79,27.79,0,0,0-13.36,3.4,28,28,0,0,0-46.64-11A28,28,0,0,0,80,92v20H68a28,28,0,0,0-28,28v12a88,88,0,0,0,176,0V108A28,28,0,0,0,188,80Zm12,72a72,72,0,0,1-144,0V140a12,12,0,0,1,12-12H80v24a8,8,0,0,0,16,0V92a12,12,0,0,1,24,0v28a8,8,0,0,0,16,0V92a12,12,0,0,1,24,0v28a8,8,0,0,0,16,0V108a12,12,0,0,1,24,0Z"/></symbol>
-<symbol id="SidebarSimple" viewBox="0 0 256 256"><path d="M216,40H40A16,16,0,0,0,24,56V200a16,16,0,0,0,16,16H216a16,16,0,0,0,16-16V56A16,16,0,0,0,216,40ZM40,56H80V200H40ZM216,200H96V56H216V200Z"/></symbol>
-<symbol id="FrameCorners" viewBox="0 0 256 256"><path d="M200,80v32a8,8,0,0,1-16,0V88H160a8,8,0,0,1,0-16h32A8,8,0,0,1,200,80ZM96,168H72V144a8,8,0,0,0-16,0v32a8,8,0,0,0,8,8H96a8,8,0,0,0,0-16ZM232,56V200a16,16,0,0,1-16,16H40a16,16,0,0,1-16-16V56A16,16,0,0,1,40,40H216A16,16,0,0,1,232,56ZM216,200V56H40V200H216Z"/></symbol>
-<symbol id="Tray" viewBox="0 0 256 256"><path d="M208,32H48A16,16,0,0,0,32,48V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V48A16,16,0,0,0,208,32Zm0,16V152h-28.7A15.86,15.86,0,0,0,168,156.69L148.69,176H107.31L88,156.69A15.86,15.86,0,0,0,76.69,152H48V48Zm0,160H48V168H76.69L96,187.31A15.86,15.86,0,0,0,107.31,192h41.38A15.86,15.86,0,0,0,160,187.31L179.31,168H208v40Z"/></symbol>
+<symbol id="SquaresFour" viewBox="0 0 256 256"><path d="M104,40H56A16,16,0,0,0,40,56v48a16,16,0,0,0,16,16h48a16,16,0,0,0,16-16V56A16,16,0,0,0,104,40Zm0,64H56V56h48v48Zm96-64H152a16,16,0,0,0-16,16v48a16,16,0,0,0,16,16h48a16,16,0,0,0,16-16V56A16,16,0,0,0,200,40Zm0,64H152V56h48v48Zm-96,32H56a16,16,0,0,0-16,16v48a16,16,0,0,0,16,16h48a16,16,0,0,0,16-16V152A16,16,0,0,0,104,136Zm0,64H56V152h48v48Zm96-64H152a16,16,0,0,0-16,16v48a16,16,0,0,0,16,16h48a16,16,0,0,0,16-16V152A16,16,0,0,0,200,136Zm0,64H152V152h48v48Z"/></symbol>
+<symbol id="Plus" viewBox="0 0 256 256"><path d="M224,128a8,8,0,0,1-8,8H136v80a8,8,0,0,1-16,0V136H40a8,8,0,0,1,0-16h80V40a8,8,0,0,1,16,0v80h80A8,8,0,0,1,224,128Z"/></symbol>
+<symbol id="Eye" viewBox="0 0 256 256"><path d="M247.31,124.76c-.35-.79-8.82-19.58-27.65-38.41C194.57,61.26,162.88,48,128,48S61.43,61.26,36.34,86.35C17.51,105.18,9,124,8.69,124.76a8,8,0,0,0,0,6.5c.35.79,8.82,19.57,27.65,38.4C61.43,194.74,93.12,208,128,208s66.57-13.26,91.66-38.34c18.83-18.83,27.3-37.61,27.65-38.4A8,8,0,0,0,247.31,124.76ZM128,192c-30.78,0-57.67-11.19-79.93-33.25A133.47,133.47,0,0,1,25,128,133.33,133.33,0,0,1,48.07,97.25C70.33,75.19,97.22,64,128,64s57.67,11.19,79.93,33.25A133.46,133.46,0,0,1,231.05,128C223.84,141.46,192.43,192,128,192Zm0-112a48,48,0,1,0,48,48A48.05,48.05,0,0,0,128,80Zm0,80a32,32,0,1,1,32-32A32,32,0,0,1,128,160Z"/></symbol>
+<symbol id="TrayArrowUp" viewBox="0 0 256 256"><path d="M208,32H48A16,16,0,0,0,32,48V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V48A16,16,0,0,0,208,32Zm0,16V152h-28.7A15.86,15.86,0,0,0,168,156.69L148.69,176H107.31L88,156.69A15.86,15.86,0,0,0,76.69,152H48V48Zm0,160H48V168H76.69L96,187.31A15.86,15.86,0,0,0,107.31,192h41.38A15.86,15.86,0,0,0,160,187.31L179.31,168H208v40ZM90.34,109.66a8,8,0,0,1,0-11.32l32-32a8,8,0,0,1,11.32,0l32,32a8,8,0,0,1-11.32,11.32L136,91.31V152a8,8,0,0,1-16,0V91.31l-18.34,18.35A8,8,0,0,1,90.34,109.66Z"/></symbol>
 <symbol id="FolderOpen" viewBox="0 0 256 256"><path d="M245,110.64A16,16,0,0,0,232,104H216V88a16,16,0,0,0-16-16H130.67L102.94,51.2a16.14,16.14,0,0,0-9.6-3.2H40A16,16,0,0,0,24,64V208h0a8,8,0,0,0,8,8H211.1a8,8,0,0,0,7.59-5.47l28.49-85.47A16.05,16.05,0,0,0,245,110.64ZM93.34,64,123.2,86.4A8,8,0,0,0,128,88h72v16H69.77a16,16,0,0,0-15.18,10.94L40,158.7V64Zm112,136H43.1l26.67-80H232Z"/></symbol>
-<symbol id="PuzzlePiece" viewBox="0 0 256 256"><path d="M220.27,158.54a8,8,0,0,0-7.7-.46,20,20,0,1,1,0-36.16A8,8,0,0,0,224,114.69V72a16,16,0,0,0-16-16H171.78a35.36,35.36,0,0,0,.22-4,36.11,36.11,0,0,0-11.36-26.24,36,36,0,0,0-60.55,23.62,36.56,36.56,0,0,0,.14,6.62H64A16,16,0,0,0,48,72v32.22a35.36,35.36,0,0,0-4-.22,36.12,36.12,0,0,0-26.24,11.36,35.7,35.7,0,0,0-9.69,27,36.08,36.08,0,0,0,33.31,33.6,35.68,35.68,0,0,0,6.62-.14V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V165.31A8,8,0,0,0,220.27,158.54ZM208,208H64V165.31a8,8,0,0,0-11.43-7.23,20,20,0,1,1,0-36.16A8,8,0,0,0,64,114.69V72h46.69a8,8,0,0,0,7.23-11.43,20,20,0,1,1,36.16,0A8,8,0,0,0,161.31,72H208v32.23a35.68,35.68,0,0,0-6.62-.14A36,36,0,0,0,204,176a35.36,35.36,0,0,0,4-.22Z"/></symbol>
+<symbol id="CalendarDots" viewBox="0 0 256 256"><path d="M208,32H184V24a8,8,0,0,0-16,0v8H88V24a8,8,0,0,0-16,0v8H48A16,16,0,0,0,32,48V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V48A16,16,0,0,0,208,32ZM72,48v8a8,8,0,0,0,16,0V48h80v8a8,8,0,0,0,16,0V48h24V80H48V48ZM208,208H48V96H208V208Zm-68-76a12,12,0,1,1-12-12A12,12,0,0,1,140,132Zm44,0a12,12,0,1,1-12-12A12,12,0,0,1,184,132ZM96,172a12,12,0,1,1-12-12A12,12,0,0,1,96,172Zm44,0a12,12,0,1,1-12-12A12,12,0,0,1,140,172Zm44,0a12,12,0,1,1-12-12A12,12,0,0,1,184,172Z"/></symbol>
 <symbol id="ArrowUp" viewBox="0 0 256 256"><path d="M205.66,117.66a8,8,0,0,1-11.32,0L136,59.31V216a8,8,0,0,1-16,0V59.31L61.66,117.66a8,8,0,0,1-11.32-11.32l72-72a8,8,0,0,1,11.32,0l72,72A8,8,0,0,1,205.66,117.66Z"/></symbol>
-<symbol id="CaretLeft" viewBox="0 0 256 256"><path d="M165.66,202.34a8,8,0,0,1-11.32,11.32l-80-80a8,8,0,0,1,0-11.32l80-80a8,8,0,0,1,11.32,11.32L91.31,128Z"/></symbol>
-<symbol id="CaretRight" viewBox="0 0 256 256"><path d="M181.66,133.66l-80,80a8,8,0,0,1-11.32-11.32L164.69,128,90.34,53.66a8,8,0,0,1,11.32-11.32l80,80A8,8,0,0,1,181.66,133.66Z"/></symbol>
-<symbol id="PlayFill" viewBox="0 0 256 256"><path d="M240,128a15.74,15.74,0,0,1-7.6,13.51L88.32,229.65a16,16,0,0,1-16.2.3A15.86,15.86,0,0,1,64,216.13V39.87a15.86,15.86,0,0,1,8.12-13.82,16,16,0,0,1,16.2.3L232.4,114.49A15.74,15.74,0,0,1,240,128Z"/></symbol>
-<symbol id="PauseFill" viewBox="0 0 256 256"><path d="M216,48V208a16,16,0,0,1-16,16H160a16,16,0,0,1-16-16V48a16,16,0,0,1,16-16h40A16,16,0,0,1,216,48ZM96,32H56A16,16,0,0,0,40,48V208a16,16,0,0,0,16,16H96a16,16,0,0,0,16-16V48A16,16,0,0,0,96,32Z"/></symbol>
-<symbol id="Sun" viewBox="0 0 256 256"><path d="M120,40V16a8,8,0,0,1,16,0V40a8,8,0,0,1-16,0Zm72,88a64,64,0,1,1-64-64A64.07,64.07,0,0,1,192,128Zm-16,0a48,48,0,1,0-48,48A48.05,48.05,0,0,0,176,128ZM58.34,69.66A8,8,0,0,0,69.66,58.34l-16-16A8,8,0,0,0,42.34,53.66Zm0,116.68-16,16a8,8,0,0,0,11.32,11.32l16-16a8,8,0,0,0-11.32-11.32ZM192,72a8,8,0,0,0,5.66-2.34l16-16a8,8,0,0,0-11.32-11.32l-16,16A8,8,0,0,0,192,72Zm5.66,114.34a8,8,0,0,0-11.32,11.32l16,16a8,8,0,0,0,11.32-11.32ZM48,128a8,8,0,0,0-8-8H16a8,8,0,0,0,0,16H40A8,8,0,0,0,48,128Zm80,80a8,8,0,0,0-8,8v24a8,8,0,0,0,16,0V216A8,8,0,0,0,128,208Zm112-88H216a8,8,0,0,0,0,16h24a8,8,0,0,0,0-16Z"/></symbol>
 <symbol id="X" viewBox="0 0 256 256"><path d="M205.66,194.34a8,8,0,0,1-11.32,11.32L128,139.31,61.66,205.66a8,8,0,0,1-11.32-11.32L116.69,128,50.34,61.66A8,8,0,0,1,61.66,50.34L128,116.69l66.34-66.35a8,8,0,0,1,11.32,11.32L139.31,128Z"/></symbol>
-</svg>
+  </svg>
 </body>
 </html>
