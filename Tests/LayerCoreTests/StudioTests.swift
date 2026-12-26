@@ -189,6 +189,42 @@ extension StudioTests {
         XCTAssertEqual(LocalReading.digest([note, note]).flatMap(\.lines).count, 4)
         XCTAssertEqual(LocalReading.digest([hidden]), [])
     }
+
+    func testDigestNeverQuotesPrivateCommentsAndLabelsRecognizedText() throws {
+        let comment = "个人判断：不同意。"
+        let file = Card(
+            kind: .file, title: "评审", comment: comment, original: Original(name: "评审.pdf", size: 30))
+        let image = Card(kind: .image, title: "扫描件.png", comment: comment)
+        let link = Card(kind: .link, title: "网页", body: "https://example.org/", comment: comment)
+        let cards = [file, image, link]
+        let references = LocalReading.digest(cards, text: [file.id: " \n ", link.id: "不能作为原文"])
+        XCTAssertTrue(references.allSatisfy(\.reference))
+        XCTAssertEqual(references.flatMap(\.lines), [file.filename, image.filename, link.body])
+        let excerpt = "正式结论同意。"
+        let ocr = "图片里的文字。"
+        let result = LocalReading.digest(cards, text: [file.id: excerpt, image.id: ocr])
+        XCTAssertEqual(result.flatMap(\.lines), [excerpt, ocr, link.body])
+        XCTAssertFalse(result.map(\.plainText).joined().contains(comment))
+        let scan = try XCTUnwrap(result.first { $0.id == image.id })
+        XCTAssertTrue(scan.plainText.contains("图片识字"))
+        XCTAssertTrue(scan.plainText.contains(image.title))
+    }
+
+    func testDigestPreservesDistinctSourcesForIdenticalLinesAndFilenames() throws {
+        let first = Card(kind: .file, title: "报告.pdf", original: Original(name: "报告.pdf", size: 10))
+        let second = Card(kind: .file, title: first.title, original: Original(name: first.filename, size: 20))
+        let sentence = "相同的原句。"
+        let cards = [first, first, second]
+        let result = LocalReading.digest(cards, text: [first.id: sentence + sentence, second.id: sentence])
+        XCTAssertEqual(result.map(\.id), [first.id, second.id])
+        XCTAssertEqual(result.map(\.lines), [[sentence], [sentence]])
+        let references = LocalReading.digest(cards)
+        XCTAssertEqual(references.map(\.id), [first.id, second.id])
+        for passages in [result, references] {
+            XCTAssertEqual(Set(passages.map(\.plainText)).count, 2)
+            XCTAssertTrue(passages.allSatisfy { $0.plainText.contains(first.filename) })
+        }
+    }
 }
 
 extension StudioTests {

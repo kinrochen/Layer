@@ -110,7 +110,7 @@ struct LocalReadingPage: View {
                     Text("按共同文字、来源和相近构图查找。只在本机比较，最多显示三项。")
                         .layerText(12, .regular, Ink.secondary).fixedSize(horizontal: false, vertical: true)
                 } else {
-                    Text("摘录原句，保留出处。没有正文的附件只列文件名。")
+                    Text("摘录保留出处，不含备注。图片识字会单独标明，未提取正文的附件只列文件名。")
                         .layerText(13, .regular, Ink.secondary).fixedSize(horizontal: false, vertical: true)
                     if cards.contains(where: { $0.kind == .file && ($0.documentKind.readable || $0.documentKind == .pdf) })
                     {
@@ -218,9 +218,9 @@ struct LocalReadingPage: View {
                                     let source =
                                         line.lines.first == line.source
                                         ? type + "   ·   " + card.created.exact : line.source
-                                    Text(source).lineLimit(1).layerText(13, .semibold, Ink.secondary)
+                                    Text(line.sourcePrefix + source).lineLimit(1).layerText(13, .semibold, Ink.secondary)
                                 } else {
-                                    Text(line.source).lineLimit(1).layerText(13, .semibold, Ink.secondary)
+                                    Text(line.sourcePrefix + line.source).lineLimit(1).layerText(13, .semibold, Ink.secondary)
                                 }
                                 Spacer()
                                 ToolButton("eye", "查看原文") { model.look(line.id, in: lines.map(\.id)) }

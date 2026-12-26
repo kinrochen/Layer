@@ -182,21 +182,20 @@ public enum LocalReading {
     public static func digest(_ cards: [Card], text: [UUID: String] = [:]) -> [Passage] {
         var included = Set<UUID>()
         let selected = cards.filter { $0.deletedAt == nil && included.insert($0.id).inserted }
-        let pieces = selected.map { c -> String in
-            if c.kind.isText { return String(c.body.prefix(18000)) }
-            return [String(c.comment.prefix(2000)), String((text[c.id] ?? "").prefix(16000))].joined(separator: "\n")
-                .stripped
-        }
-        let sources = Array(selected)
-        var result = [Passage](), seen = Set<String>()
-        for (index, body) in pieces.enumerated() {
+        let maxLines = selected.count == 1 ? 4 : selected.count < 5 ? 2 : 1
+        var result = [Passage]()
+        for c in selected {
             if Task.isCancelled { return [] }
-            let c = sources[index]
+            // Comments are private annotations and never supply source text.
+            let body: String
+            switch c.kind {
+            case .note, .quote: body = String(c.body.prefix(18000))
+            case .image, .file: body = String((text[c.id] ?? "").prefix(16000)).stripped
+            case .link: body = ""
+            }
             if body.isEmpty {
                 let label = c.kind == .link ? c.body : c.filename
-                if seen.insert(label).inserted {
-                    result.append(Passage(id: c.id, source: c.title, lines: [label], reference: true))
-                }
+                result.append(Passage(id: c.id, source: c.title, lines: [label], reference: true))
                 continue
             }
             var sentences = [String](), sentence = ""
@@ -229,7 +228,8 @@ public enum LocalReading {
                 if lhs.1 == rhs.1 { return lhs.0 < rhs.0 }
                 return lhs.1 > rhs.1
             }
-            let maxLines = sources.count == 1 ? 4 : sources.count < 5 ? 2 : 1
+            // Deduplicate only within this card. Another card can quote the same sentence.
+            var seen = Set<String>()
             var indexes = [Int]()
             for (i, _) in ranks {
                 guard seen.insert(sentences[i]).inserted else { continue }
@@ -237,9 +237,18 @@ public enum LocalReading {
                 if indexes.count == maxLines { break }
             }
             if !indexes.isEmpty {
+                let source = c.kind == .image ? "图片识字 · " + c.title : c.title
                 result.append(
-                    Passage(id: c.id, source: c.title, lines: indexes.sorted().map { sentences[$0] }, reference: false))
+                    Passage(id: c.id, source: source, lines: indexes.sorted().map { sentences[$0] }, reference: false))
             }
+        }
+        // Disambiguate identical labels by selection order, without copying folder names or paths.
+        let groups = Dictionary(grouping: result.indices) { index in
+            let passage = result[index]
+            return passage.reference ? passage.lines[0] : passage.source
+        }
+        for group in groups.values where group.count > 1 {
+            for index in group { result[index].ordinal = index + 1 }
         }
         return result
     }
@@ -250,9 +259,12 @@ public struct Passage: Identifiable, Equatable, Sendable {
     public let source: String
     public let lines: [String]
     public let reference: Bool
+    fileprivate var ordinal: Int?
+    public var sourcePrefix: String { ordinal.map { "第 \($0) 项 · " } ?? "" }
     public var plainText: String {
         let body = lines.map { "• " + $0 }.joined(separator: "\n")
-        guard !lines.contains(source), !reference else { return body }
-        return source + "\n" + body
+        if reference { return "• " + sourcePrefix + lines[0] }
+        if ordinal == nil && lines.contains(source) { return body }
+        return sourcePrefix + source + "\n" + body
     }
 }
