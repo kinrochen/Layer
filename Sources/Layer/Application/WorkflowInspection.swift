@@ -160,6 +160,27 @@ extension AppDelegate {
         guard model.page == .search, model.search.word == cards[1].body,
             model.stacks.cover(ids[1]) == ids[3] else { throw LayerError("返回时丢失检索或改动了叠放") }
         print("QA folded search selection, private copy, visible range, accessibility and return passed")
+        guard let window = mainWindow else { throw LayerError("搜索框窗口已关闭") }
+        model.search.word = "放映"
+        model.query()
+        guard try key(window, 125, "\u{f701}") else { throw LayerError("检索期间没有收到方向键") }
+        try await waitForSearch()
+        guard model.search.results.count == 4, model.search.focus == 1 else { throw LayerError("结果增多时焦点未移动") }
+        model.search.word = "场次"
+        model.query()
+        guard try key(window, 125, "\u{f701}"), try key(window, 36, "\r") else { throw LayerError("未收到连续检索按键") }
+        try await waitForSearch()
+        guard model.page == nil, model.selection == [id] else { throw LayerError("快速改词后回车没有打开唯一命中") }
+        model.back()
+        model.search.word = "不匹配任何放映资料"
+        model.query()
+        model.stepSearch(1)
+        model.openFocusedResult()
+        try await waitForSearch()
+        guard model.page == .search, model.search.results.isEmpty, model.search.focus == 0 else {
+            throw LayerError("空结果打开了旧条目或焦点越界")
+        }
+        print("QA changing query with arrows and Return passed for 4, 1 and 0 results")
     }
 
     private func inspectBoardButtons(_ root: URL) async throws {

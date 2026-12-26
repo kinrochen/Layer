@@ -316,8 +316,7 @@ extension AppDelegate {
                 return true
             }
             if code == 125 || code == 126 {
-                model.search.focus = min(
-                    max(0, model.search.focus + (code == 125 ? 1 : -1)), max(0, model.search.results.count - 1))
+                model.stepSearch(code == 125 ? 1 : -1)
                 return true
             }
             if enter, !model.search.word.stripped.isEmpty {

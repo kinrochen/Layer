@@ -38,6 +38,8 @@ struct SearchData {
     var archived = false
     var results: [SearchResult] = []
     var focus = 0
+    var pendingFocus: Int?
+    var hasMore = false
     var position: Double = 0
     var count = 120
     var busy = false

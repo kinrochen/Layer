@@ -79,7 +79,7 @@ struct SearchPage: View {
                             result(hit, focused: i == model.search.focus)
                                 .disabled(model.search.busy).id(hit.id)
                         }
-                        if model.search.results.count == model.search.count {
+                        if model.search.hasMore {
                             Pill("载入更多", style: .quiet) {
                                 model.search.count += 120
                                 model.query(more: true)

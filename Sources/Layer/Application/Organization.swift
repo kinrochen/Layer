@@ -216,6 +216,8 @@ extension Workspace {
     func query(more: Bool = false) {
         indexing?.cancel()
         search.openAfterSearch = false
+        search.pendingFocus = nil
+        search.hasMore = false
         if !more {
             search.count = 120
             search.position = 0
@@ -234,7 +236,7 @@ extension Workspace {
             guard !Task.isCancelled else { return }
             let work = Task.detached(priority: .userInitiated) {
                 index.find(
-                    data.word, current: origin, filter: data.filter, includeArchived: data.archived, limit: data.count,
+                    data.word, current: origin, filter: data.filter, includeArchived: data.archived, limit: data.count + 1,
                     imageWords: words)
             }
             let result = await withTaskCancellationHandler {
@@ -243,13 +245,25 @@ extension Workspace {
                 work.cancel()
             }
             guard !Task.isCancelled, let self else { return }
-            self.search.results = result
+            self.search.results = Array(result.prefix(data.count))
+            self.search.hasMore = result.count > data.count
+            let focus = self.search.pendingFocus ?? self.search.focus
+            self.search.pendingFocus = nil
+            self.search.focus = min(focus, max(0, self.search.results.count - 1))
             self.search.busy = false
             if !more { self.searchScroll?.contentView.scroll(to: .zero) }
             if self.search.openAfterSearch {
                 self.search.openAfterSearch = false
                 self.openFocusedResult()
             }
+        }
+    }
+    func stepSearch(_ delta: Int) {
+        // The visible rows still belong to the previous query during debounce.
+        if search.busy {
+            search.pendingFocus = min(max(0, (search.pendingFocus ?? search.focus) + delta), search.count - 1)
+        } else {
+            search.focus = min(max(0, search.focus + delta), max(0, search.results.count - 1))
         }
     }
     // A fast Return belongs to the current query. Changing the query or leaving
