@@ -612,7 +612,9 @@ final class Workspace: ObservableObject {
         if page == .draft {
             saveDraft()
             guard editorError == nil else { return }
+            let recheck = editor?.purpose == .editCard
             editor = nil
+            if recheck { checkOriginals() }
         }
         if page == .search {
             takingSearchResult = false
@@ -732,6 +734,12 @@ final class Workspace: ObservableObject {
     func undo(_ redo: Bool = false) {
         let label = redo ? library.redoName : library.undoName
         guard let label else { return }
+        // A menu or notice can arrive before the editor's delayed autosave.
+        if editor != nil {
+            host?.finishPanelEditing()
+            saveDraft()
+            guard editorError == nil else { return }
+        }
         do {
             if redo { try library.redo() } else { try library.undo() }
             if state.folder(currentID) == nil, surface != .hidden { open(Folder.inboxID, as: surface) }

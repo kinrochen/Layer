@@ -257,13 +257,17 @@ extension Workspace {
                 }
                 return (lost, updated)
             }
-            let (lost, updated) = await withTaskCancellationHandler {
+            let (lost, metadata) = await withTaskCancellationHandler {
                 await task.value
             } onCancel: {
                 task.cancel()
             }
             guard !Task.isCancelled, let self else { return }
             if self.offline != lost { self.offline = lost }
+            // The live editor may still have a pending autosave with the old
+            // title and revision. Recheck its file once editing has ended.
+            var updated = metadata
+            if let editor = self.editor, editor.purpose == .editCard { updated[editor.id] = nil }
             guard !updated.isEmpty else { return }
             do {
                 try self.library.refreshReferences(updated, matching: cards)

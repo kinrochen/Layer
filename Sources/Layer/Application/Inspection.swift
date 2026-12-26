@@ -40,6 +40,7 @@ extension AppDelegate {
                 case "search-editing": try await inspectSearchEditing()
                 case "shortcut": try inspectShortcutRecording()
                 case "intake": try await inspectIntake()
+                case "draft-undo": try inspectPendingDraft()
                 case "workflow-reopen": try await inspectWorkflowUpgrade()
                 case "studio": try await inspectStudio(root)
                 case "backgrounds", "backgrounds-reopen", "backgrounds-removed", "backgrounds-visual":
@@ -69,6 +70,22 @@ extension AppDelegate {
             }
         }
     }
+    func inspectPendingDraft() throws {
+        guard let model else { throw LayerError("未启动工作区") }
+        let folder = try model.library.createFolder("撤销前编辑")
+        model.open(folder, as: .tray)
+        model.startEdit(.addEntry)
+        model.edit(\.body, "尚未自动保存的续记")
+        guard let draft = model.editor, model.state.drafts[draft.key] == nil else { throw LayerError("草稿样例未就绪") }
+        model.undo()
+        guard model.state.folder(folder) != nil, model.state.drafts[draft.key]?.body == draft.body,
+            model.editor?.body == draft.body else { throw LayerError("撤销漏掉了尚未自动保存的草稿") }
+        model.discardEditor()
+        model.undo()
+        guard model.state.folder(folder) == nil else { throw LayerError("主动丢弃后无法重试撤销") }
+        print("QA draft autosave, blocked undo and retry passed")
+    }
+
     func inspectIntake() async throws {
         guard let model, let png = Bundle.main.url(forResource: "Tide", withExtension: "png"),
             let pdf = Bundle.main.url(forResource: "Guide", withExtension: "pdf") else { throw LayerError("缺少导入样例") }
