@@ -128,14 +128,17 @@ private final class PageReader: NSObject, ObservableObject, PageSearchTarget {
     let outline = PDFMatchOutline(frame: .zero)
     private let scanner: PDFSearch
     private var prior: DocumentFind.Match?
-    init(_ document: PDFDocument, lease: FileLease) {
+    private var pendingJump: PDFJump?
+    init(_ document: PDFDocument, lease: FileLease, jump: PDFJump?) {
         file = document
         scanner = PDFSearch(lease)
+        pendingJump = jump
+        index = jump?.quote.pdfExcerpt?.pageNumber ?? 1
     }
 
     func clearFind() {
         outline.clear()
-        if prior != nil {
+        if prior != nil || view?.highlightedSelections?.isEmpty == false {
             view?.highlightedSelections = nil
             view?.clearSelection()
         }
@@ -159,6 +162,10 @@ private final class PageReader: NSObject, ObservableObject, PageSearchTarget {
         }
         prior = hit.match
         index = hit.match.page + 1
+        highlight(selection, on: page, in: view)
+        return true
+    }
+    private func highlight(_ selection: PDFSelection, on page: PDFPage, in view: PDFView) {
         // PDFKit can clear its transient selection as the focused search field
         // scrolls across a page break. Keep a separate persistent find highlight.
         selection.color = NSColor.systemYellow.withAlphaComponent(0.6)
@@ -166,7 +173,27 @@ private final class PageReader: NSObject, ObservableObject, PageSearchTarget {
         view.highlightedSelections = [selection]
         view.setCurrentSelection(selection, animate: false)
         outline.mark(selection, on: page, in: view)
-        return true
+    }
+    func revealExcerpt(in model: Workspace) {
+        guard let jump = pendingJump else { return }
+        pendingJump = nil
+        // Verify against the laid-out PDFKit page as well as the background document.
+        DispatchQueue.main.async { [weak self, weak model, weak view] in
+            guard let self, let model, let view, self.view === view, view.document === self.file,
+                model.previewControls.pdfJump === jump, model.previewID == jump.card.id
+            else { return }
+            guard model.state.activeCard(jump.card.id)?.original == jump.card.original,
+                let excerpt = jump.quote.pdfExcerpt,
+                let selection = try? excerpt.selection(in: self.file, text: jump.quote.body),
+                let page = selection.pages.first
+            else {
+                model.returnToExcerpt(jump)
+                model.inform("无法核对原文位置，已保留摘录。", error: true)
+                return
+            }
+            self.index = excerpt.pageNumber
+            self.highlight(selection, on: page, in: view)
+        }
     }
     // TextKit can change PDF reading order after laying out a page. An offset
     // from the isolated scan is a hint, never the identity of the visible hit.
@@ -227,6 +254,7 @@ private final class PageReader: NSObject, ObservableObject, PageSearchTarget {
 
 private struct QuickPDF: NSViewRepresentable {
     let reader: PageReader
+    let model: Workspace
     func makeCoordinator() -> PageReader { reader }
     func makeNSView(context: Context) -> NSView {
         let host = NSView(frame: NSRect(x: 0, y: 0, width: 800, height: 620))
@@ -247,6 +275,7 @@ private struct QuickPDF: NSViewRepresentable {
         view.autoScales = true
         view.maxScaleFactor = 12
         reader.observe(view)
+        reader.revealExcerpt(in: model)
         return host
     }
     func updateNSView(_ view: NSView, context: Context) {}
@@ -260,7 +289,10 @@ private struct QuickPDF: NSViewRepresentable {
 struct BookReader: View {
     @EnvironmentObject private var controls: PreviewControls
     @StateObject private var reader: PageReader
-    let lease: FileLease
+    let source: PDFSource
+    let model: Workspace
+    let card: Card
+    @State private var saving: Task<Void, Never>?
     @State private var continuous = false
     @StateObject private var finder = PageTextSearch()
     private var usesPDFView: Bool { continuous || finder.visible }
@@ -268,9 +300,42 @@ struct BookReader: View {
     @State private var issue: String?
     @State private var ratio: CGFloat = 1
 
-    init(_ file: PDFDocument, lease: FileLease) {
-        self.lease = lease
-        _reader = StateObject(wrappedValue: PageReader(file, lease: lease))
+    init(_ file: PDFDocument, source: PDFSource, model: Workspace, card: Card, jump: PDFJump? = nil) {
+        self.source = source
+        self.model = model
+        self.card = card
+        _continuous = State(initialValue: jump != nil)
+        _reader = StateObject(wrappedValue: PageReader(file, lease: source.lease, jump: jump))
+    }
+
+    private func saveExcerpt() {
+        guard saving == nil else { return }
+        guard usesPDFView, let selection = reader.view?.currentSelection else {
+            continuous = true
+            model.inform("在同一页内选中文字，再点「摘录」。")
+            return
+        }
+        do {
+            let passage = try PDFPassage(selection, in: reader.file)
+            let source = source, card = card
+            saving = Task { @MainActor in
+                defer { saving = nil }
+                let task = Task.detached(priority: .userInitiated) { try source.quote(passage, from: card) }
+                do {
+                    let quote = try await withTaskCancellationHandler {
+                        try await task.value
+                    } onCancel: { task.cancel() }
+                    guard !Task.isCancelled, model.previewID == card.id else { return }
+                    let viewport = card.folderID == model.currentID ? model.visibleRegion : nil
+                    try model.library.savePDFQuote(quote, from: card, viewport: viewport)
+                    model.refresh()
+                    let name = model.state.folder(card.folderID)?.name ?? "原工作夹"
+                    model.inform("摘录已存入「\(name)」", action: .undo)
+                } catch {
+                    if !Task.isCancelled && model.previewID == card.id { model.warn(error) }
+                }
+            }
+        } catch { model.warn(error) }
     }
 
     private func next(_ direction: Int) {
@@ -298,10 +363,10 @@ struct BookReader: View {
         VStack(spacing: 0) {
             if finder.visible { PageFindBar(search: finder) }
             if usesPDFView {
-                QuickPDF(reader: reader)
+                QuickPDF(reader: reader, model: model)
             } else {
                 sheet.task(id: reader.index) {
-                    let page = reader.index, source = lease
+                    let page = reader.index, source = source.lease
                     picture = nil
                     issue = nil
                     ratio = 1
@@ -332,6 +397,17 @@ struct BookReader: View {
                         ) { continuous.toggle() }
                     }
                 }
+                if saving != nil {
+                    ProgressView().controlSize(.small).frame(width: 28).accessibilityLabel("正在保存摘录")
+                } else {
+                    ViewThatFits(in: .horizontal) {
+                        Button("摘录", systemImage: "text.quote") { controls.action.send(.savePDFExcerpt) }
+                            .buttonStyle(.bordered).fixedSize().help("将所选文字存为摘录")
+                        ToolButton("text.quote", "将所选文字存为摘录", side: 28, point: 14) {
+                            controls.action.send(.savePDFExcerpt)
+                        }
+                    }
+                }
                 Spacer(minLength: 2)
                 ToolButton("chevron.up", "上一页", side: 28, point: 12) { next(-1) }.disabled(reader.index <= 1)
                 Text("\(reader.index) / \(reader.file.pageCount)").monospacedDigit().font(
@@ -350,6 +426,7 @@ struct BookReader: View {
                 controls.textSearch = finder
             }
             .onDisappear {
+                saving?.cancel()
                 finder.hide()
                 finder.document = nil
                 if controls.textSearch === finder { controls.textSearch = nil }
@@ -358,6 +435,7 @@ struct BookReader: View {
                 switch action {
                 case .page(let change): next(change)
                 case .zoom(let factor): zoom(factor)
+                case .savePDFExcerpt: saveExcerpt()
                 default: break
                 }
             }
@@ -418,7 +496,7 @@ struct QuickReference: View {
     @State private var useSystem = false
     private enum Content {
         case loading, missing, image(NSImage), text(DocumentText), system(FileLease)
-        case pdf(FileLease, PDFDocument), video(FileLease), audio(FileLease)
+        case pdf(PDFSource, PDFDocument), video(FileLease), audio(FileLease)
         case table(DocumentText, TableContent), article(LocalArticle)
     }
     private struct Revision: Equatable {
@@ -469,9 +547,11 @@ struct QuickReference: View {
                 return
             }
             if kind == .pdf {
-                let document = await Task.detached(priority: .userInitiated) { PDFDocument(url: url) }.value
+                let (source, document) = await Task.detached(priority: .userInitiated) {
+                    (PDFSource(lease), PDFDocument(url: url))
+                }.value
                 if let document, !document.isLocked, document.pageCount > 0 {
-                    if !Task.isCancelled { file = .pdf(lease, document) }
+                    if !Task.isCancelled { file = .pdf(source, document) }
                     return
                 }
             }
@@ -525,7 +605,8 @@ struct QuickReference: View {
                     text: text.contents, kind: card.documentKind,
                     scale: model.preferences.textScale, truncated: text.truncated)
             case .system(let lease): DocumentReader(lease: lease, scale: model.preferences.textScale).id(lease.url)
-            case .pdf(let lease, let document): BookReader(document, lease: lease)
+            case .pdf(let source, let document):
+                BookReader(document, source: source, model: model, card: card).id(ObjectIdentifier(document))
             case .video(let lease), .audio(let lease):
                 MediaPlayer(card: card, lease: lease, video: card.documentKind == .video) {
                     useSystem = true

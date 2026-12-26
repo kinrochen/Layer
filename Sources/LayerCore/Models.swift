@@ -176,6 +176,8 @@ public struct Card: Codable, Equatable, Identifiable, Sendable {
     public var body: String
     public var comment: String
     public var source: String?
+    /// Only PDF quotes carry a location. The source card owns the sole file bookmark.
+    public internal(set) var pdfExcerpt: PDFExcerpt?
     public var original: Original?
     public var image: ImageFile?
     public var placement: Placement?
@@ -218,7 +220,9 @@ public struct Card: Codable, Equatable, Identifiable, Sendable {
         }
     }
     public func sameContent(as other: Card) -> Bool {
-        if kind.isText && other.kind.isText { return body.utf8.elementsEqual(other.body.utf8) }
+        if kind.isText && other.kind.isText {
+            return pdfExcerpt == other.pdfExcerpt && body.utf8.elementsEqual(other.body.utf8)
+        }
         guard kind == other.kind else { return false }
         switch kind {
         case .image: return image?.hash != nil && image?.hash == other.image?.hash
@@ -227,9 +231,11 @@ public struct Card: Codable, Equatable, Identifiable, Sendable {
         }
     }
     public func duplicated() -> Card {
-        Card(
+        var copy = Card(
             folderID: folderID, kind: kind, title: title, body: body, comment: comment, source: source,
             original: original, image: image)
+        copy.pdfExcerpt = pdfExcerpt
+        return copy
     }
 }
 

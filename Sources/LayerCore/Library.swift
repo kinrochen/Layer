@@ -256,6 +256,22 @@ public final class Library {
         return result
     }
 
+    /// Recheck the owner after the background file read. Use the normal insert transaction for layout and undo.
+    @discardableResult
+    public func savePDFQuote(_ quote: Card, from source: Card, viewport: CGRect? = nil) throws -> UUID {
+        guard let current = state.activeCard(source.id), current.kind == .file, current.documentKind == .pdf,
+            current.original == source.original, current.folderID == source.folderID,
+            quote.kind == .quote, quote.pdfExcerpt?.sourceID == current.id, quote.folderID == current.folderID,
+            quote.original == nil, quote.image == nil, !quote.title.isEmpty
+        else { throw LayerError("PDF 引用已变化，请重新打开原件后再摘录。") }
+        _ = try Addresses.checkedText(quote.body)
+        var batch = Preparation()
+        batch.accepted = [StagedCard(card: quote)]
+        let result = try insert(batch, into: current.folderID, viewport: viewport)
+        guard let id = result.added.first else { throw LayerError("此处文字已存为摘录。") }
+        return id
+    }
+
     public func savePosition(_ position: ReadingPosition, in id: UUID) throws {
         guard var f = state.folder(id) else { return }
         var position = position

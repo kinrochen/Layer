@@ -88,6 +88,9 @@ struct QuickView: View {
         HStack(spacing: 6) {
             ToolButton("xmark", "关闭预览  空格", side: 30, point: 12) { model.back() }
                 .background(.white.opacity(0.10), in: Circle()).padding(.trailing, 8)
+            if let jump = controls.pdfJump, jump.card.id == card.id {
+                ToolButton("arrow.uturn.backward", "返回摘录") { model.returnToExcerpt(jump) }
+            }
             Text(card.title).font(.system(size: 15, weight: .semibold))
                 .lineLimit(1).truncationMode(.middle).help(card.title)
             Spacer(minLength: 4)
@@ -245,11 +248,27 @@ struct QuickView: View {
             if let image = card.image {
                 QuickCopy(image: image, paths: model.paths)
             }
-        case .file: QuickReference(model: model, card: card)
+        case .file:
+            if let jump = controls.pdfJump, jump.card.id == card.id {
+                BookReader(jump.document, source: jump.source, model: model, card: card, jump: jump)
+                    .onChange(of: card.original) { _, original in
+                        if original != jump.card.original {
+                            model.returnToExcerpt(jump)
+                            model.inform("PDF 引用已变化，请重新核对原文。", error: true)
+                        }
+                    }
+            } else {
+                QuickReference(model: model, card: card)
+            }
         case .note, .quote:
-            QuickText(
-                text: card.body, kind: .text, scale: model.preferences.textScale, note: card,
-                noteLabel: model.state.cards[card.id] == nil ? "续记" : nil)
+            VStack(spacing: 0) {
+                QuickText(
+                    text: card.body, kind: .text, scale: model.preferences.textScale, note: card,
+                    noteLabel: model.state.cards[card.id] == nil ? "续记" : nil)
+                if card.kind == .quote, let excerpt = card.pdfExcerpt {
+                    PDFExcerptBar(model: model, quote: card, excerpt: excerpt)
+                }
+            }
         case .link:
             LinkReader(model: model, card: card)
         }

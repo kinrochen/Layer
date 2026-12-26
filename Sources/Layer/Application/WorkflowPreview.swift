@@ -40,6 +40,8 @@ extension Workspace {
     /// fixed when the preview opens, even if its last marked card is unchecked.
     func previewMarks(for id: UUID) -> Set<UUID>? {
         guard previewID == id, let card = state.activeCard(id) else { return nil }
+        // Following a quote may temporarily show a PDF outside the original filter.
+        if let jump = previewControls.pdfJump, !jump.sequence.contains(id) { return nil }
         switch underlyingPage {
         case .organize where current.isInbox && card.folderID == currentID:
             return organizingIDs

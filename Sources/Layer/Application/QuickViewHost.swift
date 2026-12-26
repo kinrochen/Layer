@@ -1,15 +1,34 @@
 import AppKit
 import Combine
 import LayerCore
+import PDFKit
 import SwiftUI
 
 enum PreviewCommand {
-    case zoom(CGFloat), page(Int), info, play, documentText
+    case zoom(CGFloat), page(Int), info, play, documentText, savePDFExcerpt
 }
 
 final class PreviewControls: ObservableObject {
     let action = PassthroughSubject<PreviewCommand, Never>()
     @Published var textSearch: PageTextSearch?
+    var pdfJump: PDFJump?
+}
+
+/// Scoped to one visit. Pass the already checked document to the reader, never reopen by filename.
+final class PDFJump {
+    let quote: Card
+    let card: Card
+    let source: PDFSource
+    let document: PDFDocument
+    let sequence: [UUID]
+
+    init(quote: Card, card: Card, source: PDFSource, document: PDFDocument, sequence: [UUID]) {
+        self.quote = quote
+        self.card = card
+        self.source = source
+        self.document = document
+        self.sequence = sequence
+    }
 }
 
 extension Workspace {
@@ -40,12 +59,13 @@ extension Workspace {
         push(.preview(entry.id))
     }
 
-    func look(_ id: UUID? = nil, in sequence: [UUID]? = nil) {
+    func look(_ id: UUID? = nil, in sequence: [UUID]? = nil, pdfJump: PDFJump? = nil) {
         guard !outgoing, !enteringSheet, surface != .hidden else { return }
         let fallback = surface == .board ? canvas?.hoveredCard : trayHover
         guard let target = id ?? activeCard?.id ?? fallback ?? items.first?.id,
             let card = state.cards[target], card.deletedAt == nil, state.folder(card.folderID) != nil
         else { return }
+        previewControls.pdfJump = pdfJump
         if sequence == nil && card.folderID == currentID && !selection.contains(target) { select(target) }
         if let sequence {
             previewSequence = sequence
@@ -60,6 +80,40 @@ extension Workspace {
         }
     }
 
+    /// Leave the quote on screen until the file and its exact selection are verified.
+    func followPDFExcerpt(_ quote: Card) async {
+        guard previewID == quote.id, let excerpt = quote.pdfExcerpt,
+            let card = state.activeCard(excerpt.sourceID), card.kind == .file
+        else { return }
+        let task = Task.detached(priority: .userInitiated) { try PDFSource.reopen(quote, from: card) }
+        do {
+            let (source, document) = try await withTaskCancellationHandler {
+                try await task.value
+            } onCancel: { task.cancel() }
+            guard !Task.isCancelled, previewID == quote.id else { return }
+            guard state.activeCard(quote.id) == quote, state.activeCard(card.id)?.original == card.original else {
+                throw LayerError("资料已变化，请重新打开摘录。")
+            }
+            let jump = PDFJump(quote: quote, card: card, source: source, document: document, sequence: previewSequence)
+            let sequence = previewSequence.contains(card.id) ? previewSequence : [quote.id, card.id]
+            clearNotice()
+            look(card.id, in: sequence, pdfJump: jump)
+        } catch {
+            guard !Task.isCancelled, previewID == quote.id else { return }
+            let canRelink = (error as? LayerError) == PDFSource.missing && state.activeCard(card.id) != nil
+            inform(error.localizedDescription, error: true, action: canRelink ? .relink(card.id) : nil)
+        }
+    }
+
+    func returnToExcerpt(_ jump: PDFJump) {
+        guard previewControls.pdfJump === jump else { return }
+        guard state.activeCard(jump.quote.id) != nil else {
+            back()
+            return
+        }
+        look(jump.quote.id, in: jump.sequence)
+    }
+
     func previewStep(_ delta: Int) {
         guard delta == -1 || delta == 1, let id = previewID, let i = previewSequence.firstIndex(of: id) else { return }
         var offset = i + delta
@@ -67,6 +121,8 @@ extension Workspace {
             let next = previewSequence[offset]
             if previewContent(next) != nil {
                 // Paging must not pan the workspace or replace its selection.
+                if let jump = previewControls.pdfJump { previewSequence = jump.sequence }
+                previewControls.pdfJump = nil
                 pages[pages.count - 1] = .preview(next)
                 host?.synchronizeQuickView()
                 return
@@ -82,6 +138,7 @@ extension AppDelegate {
         panel.makeFirstResponder(nil)
         quickPanel = nil
         model?.previewControls.textSearch = nil
+        model?.previewControls.pdfJump = nil
         panel.parent?.removeChildWindow(panel)
         panel.orderOut(nil)
         panel.contentView = nil
