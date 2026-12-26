@@ -47,8 +47,10 @@ binary="$base/Layer.app/Contents/MacOS/Layer"
 file "$binary" | grep 'arm64'
 vtool -show-build "$binary" > "$base/build-version.txt"
 grep -Eq 'minos +14\.0' "$base/build-version.txt"
-otool -L "$binary" > "$base/frameworks.txt"
-if grep -E '/Users/|/opt/homebrew/|/Volumes/.*\.dylib' "$base/frameworks.txt"; then
+# otool prints the executable path first. Only indented entries are dependencies.
+otool -L "$binary" | awk '/^[[:space:]]/ {print}' > "$base/frameworks.txt"
+test -s "$base/frameworks.txt"
+if grep -E '/Users/|/opt/homebrew/|/Volumes/' "$base/frameworks.txt"; then
     echo "Unexpected local dynamic library" >&2; exit 1
 fi
 strings "$binary" > "$base/strings.txt"
