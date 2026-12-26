@@ -32,52 +32,6 @@ extension Shot {
         }
     }
 
-    func opening(_ edge: Double) {
-        let a = 1 - ease(t, 1.41, 1.72)
-        if a <= 0 { return }
-        let expand = arrive(t, 1.10, 1.27)
-        let approach = ramp(t, 0.04, 1.03)
-        c.layer(a) {
-            c.saved {
-                c.clip(to: CGRect(x: 0, y: 0, width: edge, height: h))
-                if tall {
-                    c.fade([ink(0x091835, 0.8), ink(0x0d1940, 0)], .zero, point(0, 729))
-                } else {
-                    c.fade([ink(0x061332, 0.84), ink(0x061332, 0)], point(0, h), point(0, 464))
-                }
-                let x = tall ? mix(540, 458, approach) : 117
-                let y = (tall ? 416.0 : 909) + 24 * (1 - arrive(t, 0, 0.63)) - 35 * (1 - a)
-                brand(x: tall ? x : 220, y: y - 130, scale: 0.34)
-                headline("给你的 Mac 添张边桌", x: x, y: y, size: tall ? 81 : 90, align: tall ? 0.5 : 0)
-            }
-            c.local(edge, h / 2, tall ? 3.9 : 3.15) {
-                let ww = 6 + 26 * expand
-                let tab = roundPath(box(-ww / 2, 0, ww, 72 + 16 * expand), 3 + 9 * expand)
-                c.saved {
-                    c.shadow(2, 9, 0.35)
-                    c.fillPath(tab, ink(0x26314c, 0.6))
-                }
-                c.line(tab, ink(0xffffff, 0.85), 0.75)
-                c.fillPath(roundPath(box(-3, 0, 6 - 3.6 * expand, 71 - 13 * expand), 2), ink(0xb1c4eb))
-                for i in -1...1 {
-                    c.fillPath(CGPath(ellipseIn: box(-3, Double(i) * 5, 2, 2), transform: nil), ink(0x1c2941, 1 - expand))
-                }
-                let arc = CGMutablePath()
-                arc.addArc(
-                    center: point(-16, 0), radius: 10.5, startAngle: -.pi / 2,
-                    endAngle: -.pi / 2 + 2 * .pi * unit(t, 1.11, 1.50), clockwise: false)
-                c.setLineCap(.round)
-                c.line(arc, ink(0x5bafff, expand), 1.9)
-                let arrow = CGMutablePath()
-                arrow.addLines(between: [point(-14.4, -4.6), point(-19, 0), point(-14.4, 4.6)])
-                c.line(arrow, ink(0xffffff, expand), 1.8)
-            }
-            cursor(
-                mix(w * 0.48, edge - 12, approach), h * (0.63 - 0.118 * approach) - sin(.pi * approach) * 97,
-                hit: -1, size: 1.38)
-        }
-    }
-
     func headline(_ title: String, x: Double, y: Double, size: Double, align: Double = 0.5) {
         c.saved {
             c.shadow(4, 18, 0.23)
@@ -114,91 +68,124 @@ extension Shot {
             font: symbol == "C" ? "HelveticaNeue-Medium" : "PingFangSC-Medium")
     }
 
-    func preview() {
-        let open = ramp(t, 5.91, 6.50)
-        let close = ramp(t, 8.29, 8.83)
-        let a = ease(t, 5.93, 6.09) - ease(t, 8.47, 8.74)
-        let origin = cards[3]
-        let show = open - close
-        let width = mix(origin.width * 0.62, (tall ? 882 : 975) + (tall ? 54 : 63) * ease(t, 6.18, 8.52), show)
-        let height = width * 1447 / 1660
-        let x = mix(tall ? mid : 1337, tall ? mid : 1294, show)
-        let y = mix(tall ? 985 : 681, tall ? 1050 : 540, show)
-        c.layer(a) {
-            c.local(x, y, 1, -0.035 * (1 - show)) {
-                c.shadow(31, 78, 0.53)
-                c.photo(art.pdf, box(0, 0, width, height), radius: width * 0.024)
-            }
-        }
-
-        let hint = ease(t, 5.77, 6.00) - ease(t, 8.25, 8.48)
-        let movement = 1 - arrive(t, 5.73, 6.27)
-        let keyX = tall ? mid : 420 - movement * 84
-        c.layer(hint) {
-            key("空格", keyX, (tall ? 316 : 456) + movement * 51, width: 263, hit: 6)
-        }
-        c.layer(hint * ease(t, 5.86, 6.17)) {
-            headline("翻开看一眼", x: keyX, y: (tall ? 477 : 630) + movement * 51, size: 90)
-        }
-    }
-
-    func gallery() {
-        let exit = ease(t, 14, 14.34)
-        let click = exp(-pow((t - 14) * 17, 2))
-        let focus = ease(t, 13.31, 13.95)
-        c.layer(ease(t, 12.08, 12.43) - exit) {
-            for i in [0, 2, 1] {
-                let side = Double(i - 1)
-                let hero = i == 1
-                let delay = hero ? 0 : 0.15
-                let p = land(t, 12.04 + delay, 12.92 + delay)
-                let scale = (hero ? (tall ? 2.28 : 1.82) : (tall ? 1.63 : 1.34)) * (1.16 - 0.16 * p)
-                let x = mid + side * (tall ? 578 : 590) * (1.52 - 0.52 * p + exit * 0.4)
-                let y = (tall ? 963.0 : 561) + 94 * (1 - p) + (hero ? -18 * focus : 11)
-                let z = scale * (hero ? 1 + focus * 0.065 - click * 0.05 + exit * 0.4 : 1 - focus * 0.045)
-                c.local(x, y, z) {
-                    c.translateBy(x: 0, y: -113)
-                    drawFolder(
-                        c, style: i, photo: i == 2 ? art.dawn : art.tide,
-                        inserted: hero ? ease(t, 12.17, 12.75) : 1)
-                    if !tall || hero {
-                        let text = ["影像与文稿", "潮汐影展", "蓝调时刻"][i]
-                        c.label(text, 0, 272, hero ? 25 : 26, tracking: 0.45)
-                    }
-                }
-            }
-            let p = ramp(t, 13.20, 13.94)
-            cursor(mid + mix(345, 65, p), (tall ? 1040 : 627) + mix(223, 0, p), alpha: ease(t, 13.12, 13.45), hit: 14)
-        }
-        if tall {
-            title("换个项目", 12.46, 14.15, y: 324)
-            title("换张桌", 12.56, 14.15, y: 434)
-        } else {
-            title("换个项目，换张桌", 12.47, 14.14, y: 148, size: 82)
-        }
-    }
-
     func render() {
-        if t < 16.44 {
-            backdrop()
-            if t < 10.20 || t > 14 { board() }
-            title("待会儿要用的，先放这儿", 2.25, 4.90, size: tall ? 70 : 80)
-            if t >= 5.45 && t <= 8.85 { preview() }
-            if t >= 9.0 && t < 9.89 {
-                let start = arrive(t, 9.0, 9.31)
-                c.layer(ease(t, 9, 9.18) - ease(t, 9.72, 9.89)) {
-                    c.local(mid - 115, (tall ? 238.0 : 114) + 24 * (1 - start), 0.75) {
-                        for (i, name) in ["⇧", "⌘", "C"].enumerated() {
-                            key(name, Double(i - 1) * 116, 0, width: 98, hit: 9.63 + Double(i) * 0.04)
-                        }
-                        c.label("多选托盘", 358, 0, 66)
+        if t < 20.44 {
+            let open = ease(t, 3.46, 3.92)
+            let trayAmount = ease(t, 14.94, 15.35) - ease(t, 17.81, 18.25)
+            let boardAmount = open - trayAmount
+            wallpaper()
+            if open < 1 { opening() }
+            if trayAmount > 0 { tray(trayAmount) }
+            if boardAmount > 0 {
+                c.layer(boardAmount) {
+                    c.saved {
+                        c.clip(to: CGRect(x: 0, y: 44, width: w, height: h - (tall ? 147 : 161)))
+                        backdrop()
+                        board()
                     }
                 }
             }
-            if t >= 9.78 && t <= 12.52 { tray() }
-            if t >= 12 && t <= 14.55 { gallery() }
-            title("再回来，还在原位", 14.25, 16.32, size: tall ? 79 : 84)
+            let app = t < 3.68 ? "访达" : (t > 15.17 && t < 18 ? "邮件" : "Layer")
+            desktopBars(app)
         }
-        if t >= 15.85 { closing() }
+        if t > 19.85 { closing() }
+    }
+
+    func opening() {
+        let grip = w - 6
+        let lift = ease(t, 1.00, 1.17)
+        let slide = ramp(t, 1.05, 2.06)
+        let release = ease(t, 2.49, 2.69)
+        let leave = ramp(t, 2.51, 2.87) - ramp(t, 2.88, 3.10)
+        let hover = ease(t, 3.08, 3.20)
+        let pop = ease(t, 2.0, 2.16) - ease(t, 2.5, 2.67)
+        let targetY = h / 2
+        let sourceX = finderX + finderScale * 116
+        let sourceY = finderY - finderScale * 31
+        let x = mix(sourceX, grip - 24, slide) - 123 * leave - 142 * (1 - ramp(t, 0.08, 0.92))
+        let y = mix(sourceY, targetY, slide) - 96 * sin(.pi * slide) + 62 * leave + 137 * (1 - ramp(t, 0.08, 0.92))
+
+        c.layer(1 - ease(t, 3.46, 3.86)) {
+            finder()
+            let intro = 1 - ease(t, 1.10, 1.38)
+            c.layer(intro) {
+                let action = 24 * (1 - arrive(t, 0, 0.6))
+                let anchor = (tall ? 343.0 : 167.0) + action
+                if tall {
+                    brand(x: 540, y: anchor - 119, scale: 0.41)
+                } else {
+                    brand(x: 484, y: anchor, scale: 0.415)
+                }
+                headline("给你的 Mac 添张边桌", x: tall ? 540 : 1111, y: anchor, size: tall ? 82 : 83)
+            }
+            title("拖到屏边，先放这儿", 1.19, 3.59, y: tall ? 333 : 170, size: tall ? 80 : 75)
+            c.local(grip - 21 * hover, targetY) {
+                let rect = box(0, 0, 11 + 43 * hover, 129 + 14 * hover)
+                let tab = roundPath(rect, 5 + 13 * hover)
+                c.saved {
+                    c.shadow(4, 10, 0.43)
+                    c.fillPath(tab, ink(0x1a3851, 0.67))
+                }
+                c.line(tab, ink(0xffffff, 0.8), 1.3)
+                for dy in [-40.0, 0, 40] {
+                    c.fillPath(roundPath(box(20.5 * hover, dy, 5, 34), 2.5), ink(0xe1eaff))
+                }
+                c.layer(hover) {
+                    let arc = CGMutablePath()
+                    arc.addArc(
+                        center: point(-6, 0), radius: 17, startAngle: -.pi / 2,
+                        endAngle: -.pi / 2 + 2 * .pi * unit(t, 3.08, 3.48), clockwise: false)
+                    c.line(arc, ink(0x7dbfff), 3.5)
+                    c.label("‹", -7, -1, 37, font: "HelveticaNeue-Medium")
+                }
+            }
+            c.layer(pop) {
+                c.local(w - 200 + 86 * (1 - pop), targetY, tall ? 0.98 : 1.07) {
+                    window(box(0, 0, 324, 229), radius: 31, color: 0xf7faff)
+                    c.saved {
+                        c.setLineDash(phase: 0, lengths: [9, 7])
+                        c.line(roundPath(box(0, 0, 296, 202), 20), ink(0x1679ea), 2.8)
+                    }
+                    glyph("FileDownloads", 0, -52, 61)
+                    macLabel("放入暂存区", 0, 13, 31, color: 0x0a69cf, bold: true, align: 0.5)
+                    macLabel("2 个文件", 0, 61, 23, color: 0x566277, align: 0.5)
+                }
+            }
+            c.layer(lift * (1 - release)) {
+                let side = ease(t, 1.46, 2.10)
+                let stackX = mix(x + 56 - 143 * side, w - 175, release)
+                let stackY = mix(y + 54 - side * 258, targetY, release)
+                let scale = (1.05 - 0.37 * side) * (1 - 0.81 * release)
+                c.local(stackX, stackY, scale * (tall ? 0.86 : 1)) {
+                    for i in [1, 0] {
+                        c.local(i == 0 ? -43 : 37, i == 0 ? -12 : 14, 1, i == 0 ? -0.098 : 0.125) {
+                            let icon = box(0, 0, i == 0 ? 160 : 103, i == 0 ? 96 : 146)
+                            window(icon.insetBy(dx: -4, dy: -4), radius: 6)
+                            c.photo(i == 0 ? art.tide : art.sheet, icon)
+                        }
+                    }
+                    c.fillPath(roundPath(box(88, -51, 48, 48), 24), ink(0xf23840))
+                    c.label("2", 88, -51, 29)
+                }
+            }
+            cursor(x, y, hit: t < 2 ? 1 : 2.5, size: 0.78)
+        }
+    }
+
+    func preview(_ show: Double) {
+        let origin = cards[3]
+        let k = mix(0.22, 1, show)
+        let x = mix(origin.midX, tall ? mid : 1244, show)
+        let y = mix(origin.midY, tall ? 1050 : 521, show)
+        c.layer(show) {
+            c.local(x, y, k) {
+                c.shadow(23, 60, 0.55)
+                let width = (tall ? 898.0 : 917.0) + 35 * ease(t, 5.5, 7)
+                c.photo(art.pdf, box(0, 0, width, width * 1447 / 1660), radius: 22)
+            }
+            let left = tall ? mid : 425
+            key("空格", left, (tall ? 339 : 418) + 36 * (1 - show), width: 254, hit: 5.56)
+            headline("翻开看一眼", x: left, y: tall ? 507 : 590, size: tall ? 80 : 77)
+        }
     }
 }

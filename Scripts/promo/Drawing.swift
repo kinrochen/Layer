@@ -164,7 +164,16 @@ func plate(_ image: CGImage, blur: UInt32) -> CGImage {
 
 struct Art {
     let tide = source("Resources/Tide.png")
-    let dawn = source(".work/promo/assets/Dawn.png")
+    let glyphs: [String: CGImage] = {
+        let dir = ".work/promo/mac"
+        let names = (try! FileManager.default.contentsOfDirectory(atPath: dir)).filter { $0.hasSuffix(".png") }
+        let map = Dictionary(uniqueKeysWithValues: names.map { (String($0.dropLast(4)), source(dir + "/" + $0)) })
+        precondition(map["Finder"] != nil && map["Puzzle"] != nil, "Prepare desktop icons first")
+        return map
+    }()
+    let tabs: CGImage
+    let controls: CGImage
+    let magnification: CGImage
     let icon = source("docs/Layer.png")
     let pdf = source("docs/screenshots/pdf.webp")
     let sheet: CGImage
@@ -172,16 +181,15 @@ struct Art {
     let compass: CGImage
     let toolbar: CGImage
     let ridge: CGImage
-    let mist: CGImage
-    let coast: CGImage
     init() {
         sheet = pdf.cropping(to: CGRect(x: 420, y: 116, width: 820, height: 1161))!
         let board = source("docs/screenshots/board.webp")
+        tabs = board.cropping(to: CGRect(x: 846, y: 54, width: 356, height: 47))!
+        controls = board.cropping(to: CGRect(x: 1827, y: 55, width: 132, height: 45))!
+        magnification = board.cropping(to: CGRect(x: 1840, y: 1005, width: 180, height: 55))!
         compass = board.cropping(to: CGRect(x: 1226, y: 517, width: 53, height: 53))!
         toolbar = board.cropping(to: CGRect(x: 836, y: 1004, width: 376, height: 56))!
         let mountains = source("Resources/Ridge.png")
         ridge = plate(mountains, blur: 3)
-        mist = plate(mountains, blur: 53)
-        coast = plate(tide, blur: 87)
     }
 }

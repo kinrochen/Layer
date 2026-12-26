@@ -11,82 +11,36 @@ struct Shot {
     var mid: Double { tall ? 508 : 960 }
     var page: CGRect { CGRect(x: 0, y: 0, width: w, height: h) }
 
-    // Keep the same four items, but reflow them inside the vertical title/action safe area.
     var cards: [CGRect] {
-        tall
-            ? [box(mid, 638, 750, 500), box(mid, 995, 750, 170), box(mid, 1159, 750, 114), box(mid, 1328, 750, 180)]
-            : [box(650, 563, 878, 585), box(1430, 356, 556, 230), box(1430, 562, 556, 132), box(1430, 775, 556, 244)]
+        // The camera first frames the four materials, then opens up to include the tool.
+        if tall {
+            return [
+                box(509, 622, 722, 488), box(335, 974, 375, 162),
+                box(710, 974, 334, 162), box(509, 1169, 722, 174)
+            ]
+        }
+        return [
+            box(659, 550, 800, 538), box(1351, 370, 526, 192),
+            box(1351, 543, 526, 114), box(1351, 722, 526, 209)
+        ]
     }
 
     func backdrop() {
-        let blur = ease(t, 5.6, 6.28) - ease(t, 8.28, 8.84) + ease(t, 9.72, 10.21) - ease(t, 12.02, 12.62)
-        let z = 1.06 + 0.047 * sin(t * 0.86) + 0.08 * blur
-        let width = max(w, h * 1.6) * z
-        let rect = box(w / 2 - (tall ? 245 : 0) + 15 * cos(t * 0.76), h * 0.502, width, width * 0.625)
-        if blur < 1 { c.photo(art.ridge, rect) }
-        if blur > 0 {
-            c.saved {
-                c.setAlpha(blur)
-                c.photo(art.mist, rect)
-            }
-        }
-        let desktop = ease(t, 9.78, 10.29) - ease(t, 12.06, 12.61)
-        c.saved {
-            c.setAlpha(desktop * 0.82)
-            let width = max(w, h * 5 / 3) * 1.12
-            if desktop > 0 { c.photo(art.coast, box(w / 2, h * 0.55, width, width * 0.6)) }
-        }
-        c.fade([ink(0x04122c, 0.60), ink(0x13223f, 0.22), ink(0x041227, 0.42)], point(0, 0), point(0, h))
-        if desktop > 0 && !tall {
-            c.fade([ink(0x111633, desktop * 0.52), ink(0x111633, 0)], .zero, point(1150, 0))
-        }
+        let z = max(w, h * 1.6)
+        let frame = box(w / 2, h / 2, z, z * 0.625)
+        c.photo(art.ridge, frame)
+        c.fade([ink(0x04122c, 0.64), ink(0x13223f, 0.12), ink(0x041227, 0.38)], point(0, 0), point(0, h))
     }
 
-    // Seamless pullback from the illustration into its frame on the canvas.
     func poster(_ rect: CGRect) {
-        let pull = ramp(t, 1.42, 2.54)
-        let front = 1 - pull
-        let drift = arrive(t, 0, 2.02)
-        let width = (tall ? 3470.0 : 2260.0) - drift * (tall ? 150 : 200)
-        let img = rect.insetBy(dx: 12, dy: 12)
-        let final = CGRect(x: img.minX, y: img.minY, width: img.width, height: img.width * 0.6)
-        let x = mix(final.midX, tall ? 302 - 97 * drift : 1020 - 78 * drift, front)
-        let y = mix(final.midY, h * 0.5 + 24 * (1 - drift), front)
-        let s = mix(final.width, width, front) / final.width
-        let edge = w - (tall ? 172 : 100) * ease(t, 0.2, 1.02)
-        c.saved {
-            if t < 1.93 {
-                let limit = mix(edge, w + 5, ease(t, 1.60, 1.93))
-                c.clip(to: CGRect(x: 0, y: 0, width: limit, height: h))
-            }
-            c.local(x, y, s) {
-                c.translateBy(x: -final.midX, y: -final.midY)
-                if t > 1.54 {
-                    surface(rect)
-                    let baseline = (rect.maxY + final.maxY) / 2
-                    c.label("海面余晖.png", rect.minX + 24, baseline, 22, color: 0x131b29, align: 0)
-                    c.label(
-                        "1600 × 960", rect.maxX - 106, baseline, 18, color: 0x424b58, font: "HelveticaNeue-Medium", align: 1
-                    )
-                    dots(rect.maxX - 31, baseline)
-                }
-                c.photo(art.tide, final, radius: 15)
-                if t < 2.55 {
-                    c.local(final.minX, final.minY, final.width / 1600) {
-                        c.glow(414, 489, 85, 0xffb34d, front * (0.42 + 0.27 * sin(6 * t)))
-                        for i in 0..<68 {
-                            let u = Double(i) / 68
-                            let a = sin(6 * t + Double(i) * 13.4)
-                            let cx = 951 + (32 + u * 110) * sin(345 * u) + a * 7
-                            c.fillPath(
-                                roundPath(box(cx, 579 + u * 280, 7 + (a + 1) * 11, 1.4), 0.7),
-                                ink(0xfff8d8, front * (1 - u) * (0.28 + a * 0.27)))
-                        }
-                    }
-                }
-            }
-        }
-        if t < 1.84 { opening(edge) }
+        surface(rect)
+        let img = rect.insetBy(dx: 11, dy: 11)
+        let photo = CGRect(x: img.minX, y: img.minY, width: img.width, height: img.width * 0.6)
+        let baseline = (rect.maxY + photo.maxY) / 2
+        c.label("海面余晖.png", rect.minX + 24, baseline, 22, color: 0x131b29, align: 0)
+        c.label("1600 × 960", rect.maxX - 106, baseline, 18, color: 0x424b58, font: "HelveticaNeue-Medium", align: 1)
+        dots(rect.maxX - 31, baseline)
+        c.photo(art.tide, photo, radius: 15)
     }
 
     func surface(_ rect: CGRect, note: Bool = false) {
@@ -124,19 +78,20 @@ struct Shot {
                 c.label("摘录", 68, 38, 21, color: 0x7d5932, align: 0)
                 let serif = "Songti SC Bold"
                 if tall {
-                    c.label("把「今晚场次」放到首屏。", 30, 108, 38, color: 0x382312, font: serif, align: 0)
+                    c.label("把「今晚场次」", 26, 84, 30, color: 0x382312, font: serif, align: 0)
+                    c.label("放到首屏。", 26, 124, 30, color: 0x382312, font: serif, align: 0)
                 } else {
-                    c.label("把「今晚场次」", 30, 93, 39, color: 0x382312, font: serif, align: 0)
-                    c.label("放到首屏。", 30, 146, 39, color: 0x382312, font: serif, align: 0)
-                    c.label("刚刚", 30, 202, 17, color: 0x7d5932, font: "PingFangSC-Medium", align: 0)
+                    c.label("把「今晚场次」", 30, 90, 34, color: 0x382312, font: serif, align: 0)
+                    c.label("放到首屏。", 30, 134, 34, color: 0x382312, font: serif, align: 0)
+                    c.label("刚刚", 30, 170, 16, color: 0x7d5932, font: "PingFangSC-Medium", align: 0)
                 }
             default:
                 let link = i == 2
                 let yy = r.height / 2
                 let width = (r.height - 30) * 0.706
-                let x = link ? 111.0 : width + 55
+                let x = link ? (tall ? 81.0 : 111.0) : width + 55
                 if link {
-                    c.photo(art.compass, box(59, yy, 66, 66), radius: 33)
+                    c.photo(art.compass, box(tall ? 44 : 59, yy, tall ? 50 : 66, tall ? 50 : 66), radius: 33)
                 } else {
                     let thumb = art.sheet
                     c.saved {
@@ -144,9 +99,9 @@ struct Shot {
                         c.photo(thumb, box(26 + width / 2, yy, width, r.height - 30))
                     }
                 }
-                c.label(link ? "影展排期与场地" : "放映手册.pdf", x, yy - 20, tall ? 31 : 27, color: 0x162336, align: 0)
+                c.label(link ? "影展排期与场地" : "放映手册.pdf", x, yy - 20, link && tall ? 22 : 27, color: 0x162336, align: 0)
                 c.label(
-                    link ? "tide.example" : "PDF  ·  1 页  ·  仅引用", x, yy + 23, tall ? 24 : 21,
+                    link ? "tide.example" : "PDF  ·  1 页  ·  仅引用", x, yy + 23, 21,
                     color: 0x455065, font: "PingFangSC-Medium", align: 0)
             }
         }
@@ -165,89 +120,102 @@ struct Shot {
         }
     }
 
+}
+
+extension Shot {
+    // Lift the toolbar into the portrait safe area while demonstrating the menu.
+    var barY: Double {
+        let lift = tall ? 242.0 * (ease(t, 7.1, 7.69) - ease(t, 9.09, 9.5)) : 0
+        return h - (tall ? 209 : 174) - lift
+    }
+    var barScale: Double { tall ? 1.40 : 1.06 }
+    var plusX: Double { w / 2 - barScale * 160 }
+
+    func chrome(_ visible: Double) {
+        c.layer(visible) {
+            c.photo(art.tabs, box(w / 2, 97, 356, 47), radius: 23)
+            c.photo(art.controls, box(w - 161, 97, 132, 45), radius: 22.5)
+            c.fillPath(roundPath(box(w - 55, 97, 45, 45), 22.5), ink(0x061326, 0.48))
+            c.label("×", w - 55, 97, 31, font: "HelveticaNeue")
+            c.label("暂存区", 77, 97, 28, align: 0)
+            c.local(48, 97) {
+                let inbox = CGMutablePath()
+                inbox.addLines(between: [
+                    point(-14, 10), point(-14, -1), point(-8, -10), point(8, -10),
+                    point(14, -1), point(14, 10), point(-14, 10)
+                ])
+                inbox.addLines(between: [
+                    point(-14, -1), point(-6, -1), point(-4, 3), point(4, 3), point(6, -1), point(14, -1)
+                ])
+                c.line(inbox, ink(0xffffff), 2)
+            }
+            let count = t < 9.07 ? "4 项" : (t > 14.1 && t < 15.3 ? "选中 4 项" : "4 项 · 1 个插件")
+            c.label(count, 38, barY - 9, tall ? 19 : 18, align: 0)
+            c.label("空格快速查看", 38, barY + 18, 15, color: 0xccd3df, align: 0)
+            c.photo(art.magnification, box(w - 127, barY, 180, 55), radius: 27)
+            c.local(w / 2, barY, barScale) {
+                c.shadow(5, 13, 0.20)
+                c.photo(art.toolbar, box(0, 0, 376, 56), radius: 28)
+            }
+        }
+    }
+
     func board() {
-        let returning = t > 13
-        let focus = ease(t, 4.65, 5.60) - ease(t, 8.16, 8.95)
-        let hide = ease(t, 5.54, 5.93) - ease(t, 8.47, 8.84) + ease(t, 9.78, 10.03)
-        let alpha = returning ? ease(t, 14.20, 14.47) : 1 - hide
-        guard alpha > 0 else { return }
-        let group = returning ? land(t, 14.02, 14.94) : 1
-        let z = (1 + focus * (tall ? 0.17 : 0.24) + 0.022 * ease(t, 2.6, 4.96) - 0.16 * hide) * mix(0.21, 1, group)
-        let origin = cards[3]
-        let offset = (tall ? 0 : -200.0) * focus
-        let up = (tall ? -385.0 : -139) * focus
-        let drag = ramp(t, 9.0, 9.65)
-        let x0 = cards[0].minX - 42
-        let y0 = cards.map(\.minY).min()! - 38
-        let x1 = mix(x0, origin.maxX + 46, drag)
-        let y1 = mix(y0, origin.maxY + 36, drag)
-        c.layer(alpha) {
-            c.local(mid + offset, h / 2 + up, z) {
-                c.translateBy(x: -mid, y: -h / 2)
+        let previewing = ease(t, 5.45, 5.91) - ease(t, 6.91, 7.27)
+        let inspect = ease(t, 9.16, 9.74) - ease(t, 13.14, 13.90)
+        let menu = ease(t, 7.64, 7.95) - ease(t, 9.00, 9.29)
+        let insert = ease(t, 9.04, 9.66)
+        let pull = ease(t, 3.51, 4.11)
+        let zoom = mix(0.95, 1, pull) * mix(1, tall ? 0.77 : 0.681, insert)
+        let dx = mix(mid * 0.05, 0, pull) + insert * (tall ? 116.0 : -80)
+        let dy = mix(23, 0, pull) + insert * (tall ? 6.0 : 165)
+        let opacity = (1 - inspect) * (1 - 0.96 * previewing) * (1 - 0.52 * menu)
+        let seek = ramp(t, 4.05, 5.0)
+        let pdf = cards[3]
+        let x = mix(w - 35, pdf.midX + 74, seek)
+        let y = mix(h / 2, pdf.midY, seek) - 86 * sin(.pi * seek)
+        let area = cards.reduce(CGRect.null) { $0.union($1) }.insetBy(dx: -39, dy: -31)
+        let select = ramp(t, 14, 14.72)
+        let endX = mix(area.minX, area.maxX, select)
+        let endY = mix(area.minY, area.maxY, select)
+        c.layer(opacity) {
+            c.local(dx, dy, zoom) {
                 for (i, r) in cards.enumerated() {
-                    let beat = 2.50 + Double(i) * 0.50
-                    let start = returning ? 14.04 + Double(i) * 0.035 : beat - (i == 3 ? 0.59 : 0.40)
-                    let shown = i == 0 ? 1 : ease(t, start, start + 0.25)
-                    let p: Double
-                    if i == 3 && !returning {
-                        p = ramp(t, start, 4.00)
-                    } else {
-                        p = (i == 0 && !returning) ? 1 : land(t, start, start + 0.69)
-                    }
-                    if shown <= 0 { continue }
-                    let drop = (i == 0 && !returning) ? 0.012 * sin((t - 2.48) * 12) * max(0, 1 - abs(t - 2.58) * 4) : 0
-                    let slope = i % 2 == 0 ? -0.10 : 0.10
-                    let dx = (1 - p) * (returning ? mid - r.midX : (i == 3 ? -493 : 191))
-                    let dy =
-                        (1 - p) * (returning ? h / 2 - r.midY : (i == 3 ? 300 : 96))
-                        - (i == 3 && !returning ? 99 * sin(.pi * p) : 0)
-                    let press = i == 3 ? 0.025 * exp(-pow((t - 5.50) * 18, 2)) + 0.026 * exp(-pow((t - 4) * 17, 2)) : 0
-                    if i == 3 && !returning {
-                        let snap = ease(t, 3.83, 3.97) - ease(t, 4.03, 4.22)
-                        if snap > 0 {
-                            let guide = CGMutablePath()
-                            let bounds = tall ? cards[0] : cards[1]
-                            for x in [r.minX, r.maxX] {
-                                guide.move(to: point(x, bounds.minY - 17))
-                                guide.addLine(to: point(x, r.maxY + 19))
-                            }
-                            c.line(guide, ink(0x8ddaff, 0.84 * snap), 2)
-                        }
-                    }
-                    c.layer(shown) {
-                        c.local(r.midX + dx, r.midY + dy, 0.84 + 0.16 * p + drop - press, (1 - p) * slope) {
-                            c.translateBy(x: -r.midX, y: -r.midY)
-                            card(i, r)
-                            if i == 3 {
-                                let drift = ramp(t, 4.22, 5.42)
-                                let x = r.minX + r.width * mix(0.75, tall ? 0.56 : 0.43, drift)
-                                let y = r.midY + mix(28, -9, drift) + 27 * sin(drift * .pi)
-                                cursor(x, y, alpha: ease(t, 3.43, 3.60) - ease(t, 5.55, 5.81), hit: 4)
-                            }
-                            let hit = x1 > r.minX && y1 > r.minY && !returning
-                            selection(r, hit ? 1 : (i == 3 ? ease(t, 5.48, 5.54) - ease(t, 8.93, 9.0) : 0))
-                        }
-                    }
+                    let on = i == 3 ? ease(t, 4.98, 5.05) - ease(t, 7.43, 7.61) : 0
+                    let hit = (endX > r.minX && endY > r.minY && t < 15.4) ? 1.0 : on
+                    card(i, r)
+                    selection(r, hit)
                 }
-                if t > 8.55 && t < 10 {
-                    if drag > 0 && drag < 1 {
-                        let marquee = roundPath(CGRect(x: x0, y: y0, width: x1 - x0, height: y1 - y0), 8)
-                        c.fillPath(marquee, ink(0x61acff, 0.15))
-                        c.line(marquee, ink(0x90dcff, 0.92), 2)
-                    }
-                    cursor(x1, y1, alpha: ease(t, 8.60, 8.94) - ease(t, 9.68, 9.85), hit: 9)
+                if select > 0 && select < 1 {
+                    let r = CGRect(x: area.minX, y: area.minY, width: endX - area.minX, height: endY - area.minY)
+                    c.fillPath(roundPath(r, 8), ink(0x77bafc, 0.17))
+                    c.line(roundPath(r, 8), ink(0xadceff), 2.3)
                 }
             }
         }
-        let bar = ease(t, 3.73, 4.13) - ease(t, 4.66, 5.01) + ease(t, 14.5, 14.91) - ease(t, 16.1, 16.42)
-        if bar > 0 {
-            c.saved {
-                c.setAlpha(bar)
-                let width = tall ? 482.0 : 422.0
-                let y = (tall ? 1538.0 : 988) + (1 - bar) * 22
-                c.shadow(7, 19, 0.24)
-                c.photo(art.toolbar, box(mid, y, width, width * 56 / 376), radius: width * 28 / 376)
+        chrome(1 - max(inspect, previewing))
+        title("图片、链接、文件，都放得下", 3.75, 5.43, y: tall ? 267 : 193, size: tall ? 64 : 61)
+        cursor(x, y, alpha: ease(t, 3.62, 3.97) - ease(t, 5.23, 5.49), hit: 5, size: 0.81)
+        if previewing > 0 {
+            c.fillPath(roundPath(page, 0), ink(0x08172a, 0.44 * previewing))
+            preview(previewing)
+        }
+        if t >= 7.1 && t < 9.42 { addMenu(menu, from: point(x, y)) }
+        if t >= 9.03 { train(inspect) }
+        if t > 13.62 && t < 15.4 {
+            let travel = ramp(t, 13.63, 14.0)
+            let cx = dx + zoom * endX + (1 - travel) * 173
+            let cy = dy + zoom * endY + (1 - travel) * 30
+            cursor(cx, cy, alpha: ease(t, 13.63, 13.89) - ease(t, 14.89, 15.10), hit: 14, size: 0.87)
+            c.layer(ease(t, 14.30, 14.56) - ease(t, 15.0, 15.22)) {
+                c.local(mid - 103, tall ? 207 : 184, 0.65) {
+                    for (i, name) in ["⇧", "⌘", "C"].enumerated() {
+                        key(name, Double(i - 1) * 116, 0, width: 98, hit: 14.89 + Double(i) * 0.045)
+                    }
+                    c.label("多选托盘", 357, 0, 66)
+                }
             }
         }
+        title("再回来，列车还在走", 18.12, 20.18, y: tall ? 227 : 196, size: tall ? 69 : 64)
     }
 }

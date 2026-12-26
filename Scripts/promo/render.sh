@@ -1,12 +1,19 @@
 #!/bin/bash
-# Offline render on macOS. Requires Xcode, Python 3 with numpy/scipy, and FFmpeg with libx264.
+# Offline render on macOS. See README.md for build and plugin capture prerequisites.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 work=".work/promo"
 dest="dist/Promo"
-mkdir -p "$work/assets" "$dest" .work/module-cache
+mkdir -p "$work/mac" "$dest" .work/module-cache
 cache="$PWD/.work/module-cache"
-xcrun swift -module-cache-path "$cache" Scripts/Artwork.swift "$work/assets" --gallery
+if [[ "${1:-}" != "--reuse-assets" ]]; then
+    xcrun swift -module-cache-path "$cache" Scripts/promo/assets/icons.swift
+    node Scripts/promo/train.cjs
+fi
+test -s "$work/mac/Finder.png" && test -s "$work/train/285.png" || {
+    echo 'Prepare the desktop and train assets by running render.sh without --reuse-assets.' >&2
+    exit 1
+}
 python3 Scripts/promo/score.py "$work/score.wav"
 xcrun swiftc -O -whole-module-optimization -module-cache-path "$cache" Scripts/promo/*.swift -o "$work/render"
 

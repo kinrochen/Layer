@@ -20,8 +20,8 @@ func draw(_ t: Double, cover: Bool = false) -> CGContext {
 if args.count > 2 {
     for stamp in args.dropFirst(2) {
         let cover = stamp == "cover"
-        guard let time = cover ? 4.25 : Double(stamp), 0..<20 ~= time else {
-            fatalError("Expected a timestamp in seconds in [0, 20) or cover")
+        guard let time = cover ? 4.25 : Double(stamp), 0..<24 ~= time else {
+            fatalError("Expected a timestamp in seconds in [0, 24) or cover")
         }
         let url = URL(fileURLWithPath: ".work/promo/\(args[1])-\(stamp).jpg") as CFURL
         let dest = CGImageDestinationCreateWithURL(url, UTType.jpeg.identifier as CFString, 1, nil)!
@@ -35,7 +35,7 @@ if args.count > 2 {
     let output = FileHandle.standardOutput
     let workers = 6
     // Write each batch in timestamp order without accumulating an uncompressed movie on disk.
-    for start in stride(from: 0, to: fps * 20, by: workers) {
+    for start in stride(from: 0, to: fps * 24, by: workers) {
         let batch = UnsafeMutableBufferPointer<CGContext?>.allocate(capacity: workers)
         batch.initialize(repeating: nil)
         DispatchQueue.concurrentPerform(iterations: workers) { slot in

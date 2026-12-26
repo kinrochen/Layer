@@ -23,6 +23,7 @@ extension Shot {
     }
 
     func closing() {
+        let t = self.t - 4
         // Two parallel edges at the exact slope of the panes in the application icon.
         let travel = h + w * 0.47 + 94
         let clean = t >= 16.44
@@ -95,16 +96,18 @@ extension Shot {
             headline("给你的 Mac", x: 128, y: 546, size: 119, align: 0)
             headline("添张边桌", x: 128, y: 696, size: 119, align: 0)
         }
-        let items: [(Int, Double, Double, Double, Double)] =
-            tall
-            ? [(0, 521, 1011, 1.06, -0.085), (1, 657, 1235, 0.89, 0.10), (3, 380, 1435, 0.79, -0.07)]
-            : [(0, 1324, 473, 0.94, -0.085), (3, 1144, 796, 0.85, -0.04), (1, 1607, 707, 0.83, 0.105)]
-        for (index, x, y, scale, angle) in items {
-            let rect = cards[index]
-            c.local(x, y, scale, angle) {
-                c.translateBy(x: -rect.midX, y: -rect.midY)
-                card(index, rect)
-            }
+        let x = tall ? 508.0 : 1370
+        let y = tall ? 1010.0 : 479
+        c.local(x, y, tall ? 1.54 : 1.41, -0.048) { trainPanel("ready") }
+        let folderX = tall ? 255.0 : 1110
+        let folderY = tall ? 1194.0 : 658
+        c.local(folderX, folderY, tall ? 1.41 : 1.19, -0.083) {
+            drawFolder(c, style: 1, photo: art.tide, inserted: 1)
+        }
+        let r = box(tall ? 705 : 1530, tall ? 1391 : 841, 505, 139)
+        c.local(r.midX, r.midY, 1, 0.078) {
+            c.translateBy(x: -r.midX, y: -r.midY)
+            card(3, r)
         }
     }
 }
