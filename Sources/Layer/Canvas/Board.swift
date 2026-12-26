@@ -94,7 +94,7 @@ private struct StudioFooter: View {
                             if !model.boardEmpty {
                                 let hint = model.selection.count == 1 && model.selectionInStack
                                     ? "仅此项 · 所在叠共 \(model.selection.first.map { model.stacks.members($0).count } ?? 0) 项"
-                                    : "空格快速查看"
+                                    : (!model.preferences.taught && model.camera.zoom <= 0.48 ? "选中后按 ⌘C 复制" : "空格快速查看")
                                 Text(hint).font(.system(size: 12)).foregroundStyle(.white.opacity(0.72))
                             } else {
                                 Text(
@@ -111,7 +111,6 @@ private struct StudioFooter: View {
                     } else if model.introduction {
                         Button("跳过引导") {
                             model.finishLesson()
-                            model.collapse()
                         }
                         .buttonStyle(.plain).font(.system(size: 13))
                     }

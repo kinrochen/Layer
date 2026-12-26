@@ -98,7 +98,7 @@ extension Workspace {
                 clearVisualCaches()
             }
             if sample != nil {
-                finishLesson()
+                dismissIntroduction()
                 if surface != .hidden, currentID == destination.origin { open(target, as: surface) }
             }
             if sample == nil, target == currentID, surface == .tray, !result.added.isEmpty {
@@ -144,11 +144,11 @@ extension Workspace {
                 let to = state.folder(target)?.name ?? "暂存区"
                 let message: String
                 if sample != nil {
-                    message = "示例已存为独立工作夹"
+                    message = preferences.taught ? "示例已存为独立工作夹" : "示例已存好。选中卡片后按 ⌘C 复制。"
                 } else if result.cancelled > 0 || !storage.isEmpty {
                     message = result.summary + storage
                 } else if !preferences.taught && surface != .hidden {
-                    message = "现在可以把它拖进别的应用"
+                    message = "选中卡片后按 ⌘C 复制，或从取用箭头拖出。"
                 } else {
                     message = result.added.count > 1 ? "已将 \(result.added.count) 项放入\(to)" : "已放入\(to)"
                 }

@@ -41,6 +41,7 @@ extension AppDelegate {
                 case "shortcut": try inspectShortcutRecording()
                 case "intake": try await inspectIntake()
                 case "draft-undo": try inspectPendingDraft()
+                case "first-use": try await inspectFirstUse()
                 case "workflow-reopen": try await inspectWorkflowUpgrade()
                 case "studio": try await inspectStudio(root)
                 case "backgrounds", "backgrounds-reopen", "backgrounds-removed", "backgrounds-visual":
@@ -70,6 +71,28 @@ extension AppDelegate {
             }
         }
     }
+    func inspectFirstUse() async throws {
+        guard let model else { throw LayerError("未启动工作区") }
+        model.preferences = Preferences()
+        model.open(as: .board)
+        model.introduction = true
+        model.sampleFolder()
+        await model.importTask?.value
+        guard !model.introduction, !model.preferences.taught, let quote = model.items.first(where: { $0.kind == .quote })
+        else { throw LayerError("打开示例后提前结束首次取用提示") }
+        let drag = CardDrag()
+        drag.model = model
+        model.closeAfterDrag = true
+        drag.finish([], from: model.currentID)
+        guard !model.preferences.taught else { throw LayerError("取消拖动被当成成功取用") }
+        model.open(as: .tray)
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        model.deliverCopy([quote], to: board)
+        guard model.preferences.taught, board.string(forType: .string) == quote.body else { throw LayerError("成功取用后引导未结束") }
+        print("QA first use, cancelled drag and successful copy passed")
+    }
+
     func inspectPendingDraft() throws {
         guard let model else { throw LayerError("未启动工作区") }
         let folder = try model.library.createFolder("撤销前编辑")

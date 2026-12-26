@@ -126,7 +126,7 @@ final class CardDrag: NSObject, NSDraggingSource {
         if model.surface == .board, let host = model.host {
             if model.closeAfterDrag {
                 model.closeAfterDrag = false
-                model.finishLesson()
+                if !operation.isEmpty { model.finishLesson() }
                 model.collapse(restoreFocus: false, immediately: true)
                 return
             }

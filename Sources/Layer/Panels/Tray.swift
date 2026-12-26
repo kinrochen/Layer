@@ -149,7 +149,6 @@ struct Tray: View {
                     if model.introduction {
                         Pill("跳过引导", style: .quiet, height: 30) {
                             model.finishLesson()
-                            model.collapse()
                         }
                     } else {
                         Button("试用示例") { model.sampleFolder() }
