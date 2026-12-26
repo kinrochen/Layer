@@ -210,7 +210,7 @@ struct GuidePage: View {
                 guide("下次继续", "⌘S 存为工作夹，⌘R 打开续记。按 ⌘↩ 提交，Esc 保留草稿并返回。⌘F 查找已保存的资料和续记。")
                 guide("保留原件", "PNG、JPEG、HEIC 有本机副本，其他文件仅引用。移除后保留 30 天。设置中可备份资料库和管理存储。")
                 VStack(alignment: .leading, spacing: 11) {
-                    shortcut("呼出或收起", model.preferences.shortcut.label)
+                    shortcut("呼出或收起", model.keyConflict ? "菜单栏" : model.preferences.shortcut.label)
                     shortcut("添加文件", "⌘O")
                     shortcut("新建便笺", "⌘N")
                     shortcut("切换工作夹", "⌘J")

@@ -422,7 +422,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     func preferencesChanged(from old: Preferences) {
         guard let model else { return }
         let next = model.preferences
-        if old.shortcut != next.shortcut { model.keyConflict = !(shortcut?.update(next.shortcut) ?? true) }
+        // A recorded key has already been registered and checked before saving.
+        if old.shortcut != next.shortcut && !model.captureKey {
+            model.keyConflict = !(shortcut?.update(next.shortcut) ?? true)
+        }
         if old.placement != next.placement || old.paused != next.paused || old.edgeOpening != next.edgeOpening
             || old.showHandle != next.showHandle || old.dwellSeconds != next.dwellSeconds
         {

@@ -95,7 +95,8 @@ private struct StudioFooter: View {
                                 Text("空格快速查看").font(.system(size: 12)).foregroundStyle(.white.opacity(0.72))
                             } else {
                                 Text(
-                                    model.preferences.shortcut.enabled ? "\(model.preferences.shortcut.label) 呼出" : "从菜单栏呼出"
+                                    model.preferences.shortcut.enabled && !model.keyConflict
+                                        ? "\(model.preferences.shortcut.label) 呼出" : "从菜单栏呼出"
                                 )
                                 .font(.system(size: 12)).foregroundStyle(.white.opacity(0.72))
                             }

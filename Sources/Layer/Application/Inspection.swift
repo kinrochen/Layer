@@ -38,6 +38,7 @@ extension AppDelegate {
                 case "takeout": try await inspectWorkflow(root, takeoutOnly: true)
                 case "workflow": try await inspectWorkflow(root)
                 case "search-editing": try await inspectSearchEditing()
+                case "shortcut": try inspectShortcutRecording()
                 case "workflow-reopen": try await inspectWorkflowUpgrade()
                 case "studio": try await inspectStudio(root)
                 case "backgrounds", "backgrounds-reopen", "backgrounds-removed", "backgrounds-visual":
@@ -67,6 +68,31 @@ extension AppDelegate {
             }
         }
     }
+    func inspectShortcutRecording() throws {
+        guard let model else { throw LayerError("未启动工作区") }
+        let prior = model.preferences.shortcut
+        var candidate = prior
+        candidate.code = 8
+        candidate.key = "C"
+        var attempts: [Shortcut] = []
+        model.captureKey = true
+        finishShortcutRecording(candidate) {
+            attempts.append($0)
+            return $0 == prior
+        }
+        guard attempts == [candidate, prior], !model.captureKey, !model.keyConflict, model.keyHint != nil,
+            model.preferences.shortcut == prior, Preferences.load(model.defaults).shortcut == prior
+        else { throw LayerError("冲突时没有保留原快捷键") }
+        model.captureKey = true
+        finishShortcutRecording(candidate) { _ in false }
+        guard model.keyConflict, model.preferences.shortcut == prior else { throw LayerError("原快捷键恢复失败时未提示") }
+        model.captureKey = true
+        finishShortcutRecording(candidate) { _ in true }
+        guard !model.keyConflict, model.keyHint == nil, Preferences.load(model.defaults).shortcut == candidate
+        else { throw LayerError("新快捷键未保存") }
+        print("QA shortcut conflict, restore failure and successful registration passed")
+    }
+
     func inspectApp(at root: URL) async throws {
         guard let model else { return }
         func wait(_ ms: UInt64 = 220) async { try? await Task.sleep(nanoseconds: ms * 1_000_000) }

@@ -111,6 +111,23 @@ extension AppDelegate {
         }
         edges?.rebuild()
     }
+    // Recording temporarily unregistered the previous shortcut. Keep its
+    // persisted value until the replacement actually works.
+    func finishShortcutRecording(_ candidate: Shortcut, register: (Shortcut) -> Bool) {
+        let previous = model.preferences.shortcut
+        defer { model.captureKey = false }
+        guard register(candidate) else {
+            model.keyConflict = !register(previous)
+            model.keyHint = model.keyConflict
+                ? "新旧快捷键都不可用。请从菜单栏打开并重新设置。"
+                : "组合键已被占用，仍可使用 \(previous.label)。"
+            return
+        }
+        model.keyConflict = false
+        model.keyHint = nil
+        model.preferences.shortcut = candidate
+    }
+
     private func handleKey(_ event: NSEvent) -> Bool {
         guard let model, !model.enteringSheet else { return false }
         let code = event.keyCode, key = event.charactersIgnoringModifiers?.lowercased() ?? ""
@@ -123,10 +140,7 @@ extension AppDelegate {
                 model.keyHint = nil
                 model.keyConflict = !(shortcut?.update(model.preferences.shortcut) ?? true)
             } else if let value = Shortcut(event: event) {
-                model.preferences.shortcut = value
-                model.keyConflict = !(shortcut?.update(value) ?? true)
-                model.keyHint = model.keyConflict ? "组合键已被占用，请换一个。" : nil
-                model.captureKey = false
+                finishShortcutRecording(value) { shortcut?.update($0) ?? false }
             } else {
                 model.keyHint = "请用 ⌥、⌃ 或 ⌘ 配合字母、数字或空格。"
             }
