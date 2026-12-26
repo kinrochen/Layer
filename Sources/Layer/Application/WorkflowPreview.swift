@@ -1,3 +1,4 @@
+import AppKit
 import LayerCore
 import SwiftUI
 
@@ -33,6 +34,35 @@ extension Workspace {
         case .checklist, .organize, .linked, .references: true
         default: false
         }
+    }
+
+    /// The count includes marks outside the current filter. The sequence is
+    /// fixed when the preview opens, even if its last marked card is unchecked.
+    func previewMarks(for id: UUID) -> Set<UUID>? {
+        guard previewID == id, let card = state.activeCard(id) else { return nil }
+        switch underlyingPage {
+        case .organize where current.isInbox && card.folderID == currentID:
+            return organizingIDs
+        case .checklist where chosen.contains(id):
+            return takeoutSelection ?? []
+        default: return nil
+        }
+    }
+
+    func togglePreviewMark(_ id: UUID) {
+        guard var marks = previewMarks(for: id) else { return }
+        marks.formSymmetricDifference([id])
+        if underlyingPage == .checklist {
+            takeoutAnchor = id
+            // An explicit empty set keeps ⌘C from falling back to the whole tray.
+            takeoutSelection = marks
+        } else {
+            organizingIDs = marks
+        }
+        let action = marks.contains(id) ? "已勾选" : "已取消勾选"
+        NSAccessibility.post(
+            element: NSApp as Any, notification: .announcementRequested,
+            userInfo: [.announcement: "\(action)，共选 \(marks.count) 项", .priority: NSAccessibilityPriorityLevel.medium.rawValue])
     }
 
     /// The mini list, organizer and journal can contain cards from a different

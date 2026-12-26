@@ -303,14 +303,17 @@ extension AppDelegate {
         func shot(_ name: String) async throws {
             try await trayShot("flow-" + name, window: mainWindow, root: root)
         }
-        func press(_ code: UInt16 = 49, _ value: String = " ", flags: NSEvent.ModifierFlags = []) throws {
+        func press(
+            _ code: UInt16 = 49, _ value: String = " ", flags: NSEvent.ModifierFlags = [],
+            repeating: Bool = false, handled: Bool = true
+        ) throws {
             guard let window = quickPanel ?? mainWindow,
                 let event = NSEvent.keyEvent(
                     with: .keyDown, location: .zero, modifierFlags: flags,
                     timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
-                    context: nil, characters: value, charactersIgnoringModifiers: value, isARepeat: false, keyCode: code),
-                routeKey(event, in: window)
-            else { throw LayerError("取用流程未收到预览按键 \(code)") }
+                    context: nil, characters: value, charactersIgnoringModifiers: value, isARepeat: repeating, keyCode: code),
+                routeKey(event, in: window) == handled
+            else { throw LayerError("取用流程按键处理不符预期 · \(code)") }
         }
         func handleFor(_ cards: [Card]) -> PickUpArea.HitView? {
             guard let rootView = mainWindow?.contentView else { return nil }
@@ -450,6 +453,43 @@ extension AppDelegate {
             model.takeoutSelection = nil
             model.clearNotice()
             print("QA takeout click text, section, image, file, multi-select, mixed copy and stable height passed")
+
+            let beforePreview = paste.changeCount, canvasSelection = model.selection
+            model.previewWorkflow(photo.id)
+            let order = model.previewSequence
+            try press(46, "m", flags: .command, handled: false)
+            try check(model.takeoutSelection == nil && model.previewMarks(for: photo.id)?.isEmpty == true, "预览自动勾选")
+            try press(46, "m")
+            try press(46, "m", repeating: true)
+            try await trayShot("flow-preview-mark", window: quickPanel, root: root)
+            try press(124, "\u{f703}")
+            try press(125, "\u{f701}")
+            model.togglePreviewMark(photo.id)
+            try check(model.previewID == pdf.id && model.takeoutSelection == [photo.id], "连发、翻页或过期按钮改动了勾选")
+            try press(46, "m")
+            try check(model.previewSequence == order && model.takeoutAnchor == pdf.id, "预览勾选改变了顺序或连选起点")
+            try press()
+            try check(
+                model.page == .checklist && model.takeoutItems().map(\.id) == [photo.id, pdf.id]
+                    && model.selection == canvasSelection && paste.changeCount == beforePreview,
+                "预览勾选没有回到原托盘，或改写了画布和剪贴板")
+            try press(8, "c", flags: .command)
+            try check(paste.pasteboardItems?.count == 2, "预览选出的附件未能批量复制")
+            let afterCopy = paste.changeCount
+            model.previewWorkflow(pdf.id)
+            try press(46, "m")
+            try press(123, "\u{f702}")
+            try press(46, "m")
+            try press()
+            try press(8, "c", flags: .command)
+            try check(
+                model.takeoutSelection?.isEmpty == true && model.takeoutItems().isEmpty && paste.changeCount == afterCopy,
+                "预览清零后误取整盘")
+            model.takeoutSelection = nil
+            model.takeoutAnchor = nil
+            // Allow SwiftUI to reattach the tray grip after closing the preview.
+            try await waitForTray()
+            print("QA takeout preview marks, repeat, paging, batch copy and explicit empty selection passed")
         }
         guard let screen = tray.screen else { throw LayerError("找不到多选托盘窗口") }
         let target = CGPoint(x: screen.visibleFrame.midX - 120, y: screen.visibleFrame.midY - 280)
@@ -458,6 +498,7 @@ extension AppDelegate {
         try check(freePosition != nil && model.openingSurface == .board, "临时托盘意外更改默认模式")
         let originalIDs = model.selection
         let originalChecklist = model.inChecklist
+        let beforePaging = paste.changeCount
         model.workflowHover = photo.id
         try press()
         try check(model.previewID == photo.id && quickPanel?.parent === tray && model.keepsTrayOpen, "清单空格预览")
@@ -465,8 +506,9 @@ extension AppDelegate {
         try check(model.previewID == pdf.id, "清单翻页次序")
         try press()
         try check(
-            model.page == .checklist && model.inChecklist == originalChecklist && model.selection == originalIDs,
-            "清单预览改变选中项")
+            model.page == .checklist && model.inChecklist == originalChecklist && model.selection == originalIDs
+                && model.takeoutSelection == nil && paste.changeCount == beforePaging,
+            "单纯翻页改变了选中项或剪贴板")
         try check(
             model.preferences.trayPosition == freePosition && model.openingSurface == .board,
             "清单预览改变托盘位置或默认模式")
@@ -547,6 +589,47 @@ extension AppDelegate {
             model.back()
             try check(model.surface == .board && model.page == nil, "完成后没有回到工作台")
             print("QA takeout pair compact, WebP click, Space, remove without deleting original and return passed")
+
+            model.look(photo.id)
+            try press(46, "m", handled: false)
+            try press()
+            model.open(Folder.inboxID, as: .board)
+            model.collect([.text("展映甲"), .text("展映乙"), .web("https://show.example", title: "影展")])
+            try await settle()
+            guard let link = model.items.first(where: { $0.kind == .link }) else { throw LayerError("缺少整理样例") }
+            model.select(link.id)
+            model.showOrganizer()
+            model.inboxFilter = .quote
+            let beforePreview = paste.changeCount
+            model.previewWorkflow()
+            let order = model.previewSequence
+            try check(order.count == 2 && !order.contains(link.id), "整理预览未按类型筛选")
+            for _ in 0..<100 where model.previewControls.textSearch?.textView == nil { try await waitForTray(20) }
+            guard let body = model.previewControls.textSearch?.textView, quickPanel?.makeFirstResponder(body) == true else {
+                throw LayerError("整理预览正文未就绪")
+            }
+            body.setSelectedRange(NSRange(location: 0, length: 1))
+            try press(46, "m", handled: false)
+            body.setSelectedRange(NSRange(location: 0, length: 0))
+            try press(3, "f", flags: .command)
+            try press(46, "m", handled: false)
+            try press(53, "\u{1b}")
+            try press(46, "m")
+            try press(124, "\u{f703}")
+            try check(
+                model.previewID == order[1] && model.previewMarks(for: order[1]) == [link.id, order[0]],
+                "整理预览翻页丢失其他类型的勾选或自动勾选")
+            try press(46, "m")
+            try press(123, "\u{f702}")
+            try press(46, "m")
+            try check(model.previewSequence == order && model.organizingIDs == [link.id, order[1]], "取消勾选重排了预览")
+            try press()
+            try check(
+                model.page == .organize && model.inboxFilter == .quote && model.selection == [link.id]
+                    && paste.changeCount == beforePreview, "整理预览改动了筛选、画布或剪贴板")
+            model.move(model.items.filter { model.organizingIDs.contains($0.id) }, directlyTo: folder)
+            try check(model.items.map(\.id) == [order[0]], "预览后批量移动的范围错误")
+            print("QA takeout organizer preview marks, text selection, find, filtered paging and move passed")
             return
         }
 

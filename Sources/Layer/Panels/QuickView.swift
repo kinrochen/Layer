@@ -159,11 +159,38 @@ struct QuickView: View {
                     .disabled(index(card) + 1 >= model.previewSequence.count)
             }
             HStack(spacing: 6) {
-                Text("空格").padding(.horizontal, 6).padding(.vertical, 2)
-                    .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(.white.opacity(0.36), lineWidth: 0.8))
-                Text("收起")
-            }.font(.system(size: 12)).foregroundStyle(.white.opacity(0.74)).frame(maxWidth: .infinity, alignment: .trailing)
+                if let marks = model.previewMarks(for: card.id) {
+                    let marked = marks.contains(card.id)
+                    let action = marked ? "取消勾选" : "勾选"
+                    Text("已选 \(marks.count) 项").monospacedDigit().accessibilityHidden(true)
+                    Button {
+                        model.togglePreviewMark(card.id)
+                    } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: marked ? "checkmark.circle.fill" : "circle")
+                                .font(.system(size: 15)).foregroundStyle(marked ? Color(0x91C9FF) : .white)
+                            Text(marked ? "取消" : "勾选").fontWeight(.medium)
+                            footerKey("M")
+                        }
+                        .foregroundStyle(.white).padding(.horizontal, 9).frame(height: 30)
+                        .background(.white.opacity(0.12), in: Capsule()).contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain).help("\(action)当前资料  M")
+                    .accessibilityLabel("\(action)「\(card.title)」")
+                    .accessibilityValue("\(marked ? "已勾选" : "未勾选")，共选 \(marks.count) 项")
+                    .accessibilityAddTraits(marked ? .isSelected : [])
+                    .accessibilityHint("也可以按 M 键")
+                } else {
+                    footerKey("空格")
+                    Text("收起")
+                }
+            }.font(.system(size: 12)).foregroundStyle(.white.opacity(0.74)).fixedSize()
+                .frame(maxWidth: .infinity, alignment: .trailing)
         }.padding(.horizontal, 22).frame(height: 47)
+    }
+    private func footerKey(_ key: String) -> some View {
+        Text(key).padding(.horizontal, 6).padding(.vertical, 2)
+            .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(.white.opacity(0.36), lineWidth: 0.8))
     }
     private func inspector(_ card: Card) -> some View {
         ScrollView {

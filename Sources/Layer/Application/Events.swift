@@ -219,6 +219,15 @@ extension AppDelegate {
                 model.previewStep(code == 123 ? -1 : 1)
                 return true
             }
+            if key == "m", event.modifierFlags.intersection([.command, .option, .control, .shift, .function]).isEmpty,
+                window === quickPanel, model.previewControls.textSearch?.visible != true,
+                input?.isEditable != true, (input?.selectedRange().length ?? 0) == 0,
+                !(window.firstResponder is PreviewTableView), window.contentView?.descendantPDF?.currentSelection == nil,
+                model.previewMarks(for: id) != nil
+            {
+                if !event.isARepeat { model.togglePreviewMark(id) }
+                return true
+            }
             if command && shift && key == "t" {
                 if !event.isARepeat { model.previewControls.action.send(.documentText) }
                 return true
