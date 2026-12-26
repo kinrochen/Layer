@@ -154,6 +154,7 @@ extension AppDelegate {
         else { throw LayerError("没有测试资料") }
         try check(model.surface == .board && model.items.count == 4, "试用示例没有在空间中打开")
         try await shot("48-desk", delay: 750)
+        for _ in 0..<120 where FilePreviews.shared.cached(reference)?.image == nil { await pause(25) }
         try check(FilePreviews.shared.cached(reference)?.image != nil, "PDF 首页没能形成缩略图")
         let before = model.camera
         model.selection = []
@@ -247,8 +248,9 @@ extension AppDelegate {
         let pdf = root.appendingPathComponent("海报校对.pdf")
         let video = root.appendingPathComponent("样片.mov")
         let audio = root.appendingPathComponent("片头.wav")
-        try "# 潮汐影展\n\n## 露天放映\n\n把 **海面余晖** 放到开场，保留一段安静的环境声。\n\n- 18:40 检查银幕\n- 19:00 开场\n- 21:30 导演交流\n\n> 如果风太大，改到室内放映。"
-            .write(to: md, atomically: true, encoding: .utf8)
+        let intro = "# 潮汐影展\n\n## 露天放映\n\n把 **海面余晖** 放到开场，保留一段安静的环境声。\n\n- 18:40 检查银幕\n- 19:00 开场\n- 21:30 导演交流\n\n> 如果风太大，改到室内放映。"
+        let passages = (1...80).map { "\n\n**放映记录** 第 \($0) 段 · 海边的风声与字幕。" }.joined()
+        try (intro + passages).write(to: md, atomically: true, encoding: .utf8)
         try
             "import Foundation\n\nstruct Screening {\n    var title: String\n    var duration: TimeInterval\n}\n\nlet film = Screening(title: \"海面余晖\", duration: 5400)"
             .write(to: source, atomically: true, encoding: .utf8)
@@ -306,6 +308,38 @@ extension AppDelegate {
                 try check(contains(QLPreviewView.self, quickPanel?.contentView), "系统快速查看未挂载")
             } else {
                 try check(contains(NSTextView.self, quickPanel?.contentView), "文本预览不可选择")
+                if file == md {
+                    guard let find = model.previewControls.textSearch, let text = find.textView else {
+                        throw LayerError("没有可查找的 Markdown 正文")
+                    }
+                    func selectedAndVisible(_ range: NSRange) -> Bool {
+                        guard let window = text.window, text.selectedRange() == range else { return false }
+                        let rect = text.firstRect(forCharacterRange: range, actualRange: nil)
+                        return text.visibleRect.intersects(text.convert(window.convertFromScreen(rect), from: nil))
+                    }
+                    let selection = (text.string as NSString).range(of: "第 40 段")
+                    try check(selection.location != NSNotFound, "找不到待缩放的段落")
+                    text.setSelectedRange(selection)
+                    text.scrollRangeToVisible(selection)
+                    await pause()
+                    try key(24, "=", .command)
+                    await pause()
+                    try check(selectedAndVisible(selection), "缩放后正文选区或阅读位置丢失")
+                    find.show()
+                    find.query = "放映记录"
+                    for _ in 0..<4 { find.search() }
+                    let fifth = text.selectedRange()
+                    try check(fifth.location == (text.string as NSString).range(of: "放映记录 第 5 段").location, "未找到第五处")
+                    model.previewControls.action.send(.zoom(1))
+                    await pause()
+                    try check(selectedAndVisible(fifth), "缩放后重置了当前查找结果")
+                    find.search()
+                    try check(text.selectedRange().location == (text.string as NSString).range(of: "放映记录 第 6 段").location, "未继续查找")
+                    find.hide()
+                    await pause()
+                    try check(selectedAndVisible(selection), "结束查找后丢失原文位置")
+                    print("QA studio text zoom, selection and active search match passed")
+                }
             }
             try key(49, " ")
         }
@@ -567,6 +601,10 @@ extension AppDelegate {
         wordFind.query = "一起看一场电影"
         try check(!wordFind.missed && wordFind.textView?.selectedRange().length == 7, "Word 选中正文不正确")
         try await shot("70-word-text")
+        let wordSelection = wordFind.textView?.selectedRange()
+        model.previewControls.action.send(.zoom(1.4))
+        await pause()
+        try check(wordFind.textView?.selectedRange() == wordSelection, "Word 放大后丢失查找选区")
         try key(53, "\u{1b}")
         try key(17, "t", [.command, .shift])
         let readable = await waitForPaper()

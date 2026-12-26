@@ -7,6 +7,56 @@ import SwiftUI
     func clearFind()
 }
 
+/// A pixel offset alone points to a different passage after the text reflows.
+@MainActor struct TextReadingPosition {
+    private let selections: [NSValue]
+    private let origin: NSPoint
+    private let character: Int
+    private let offset: CGFloat
+
+    init(_ view: NSTextView) {
+        selections = view.selectedRanges
+        let visible = view.visibleRect
+        origin = visible.origin
+        let selected = view.selectedRange()
+        if selected.length > 0, let y = Self.lineY(selected.location, in: view),
+            visible.minY <= y && y < visible.maxY
+        {
+            // Keep the selected passage (including a find result) in view.
+            character = selected.location
+            offset = y - visible.minY
+        } else {
+            let start = view.textContainerOrigin
+            character = view.characterIndexForInsertion(at: NSPoint(x: start.x, y: max(start.y, visible.minY) + 1))
+            offset = Self.lineY(character, in: view).map { $0 - visible.minY } ?? 0
+        }
+    }
+
+    private static func lineY(_ index: Int, in view: NSTextView) -> CGFloat? {
+        guard let window = view.window, index < (view.textStorage?.length ?? 0) else { return nil }
+        let rect = view.firstRect(forCharacterRange: NSRange(location: index, length: 1), actualRange: nil)
+        guard rect.height > 0 else { return nil }
+        return view.convert(window.convertFromScreen(rect), from: nil).minY
+    }
+
+    func restore(in view: NSTextView) {
+        let length = view.textStorage?.length ?? 0
+        guard selections.allSatisfy({ NSMaxRange($0.rangeValue) <= length }) else { return }
+        view.selectedRanges = selections
+        guard let scroll = view.enclosingScrollView else { return }
+        var point = origin
+        if character < length {
+            // TextKit clips rects outside the laid-out viewport. Bring the anchor
+            // into that viewport before measuring the reflowed line.
+            view.scrollRangeToVisible(NSRange(location: character, length: 1))
+            guard let y = Self.lineY(character, in: view) else { return }
+            point.y = y - offset
+        }
+        scroll.contentView.scroll(to: point)
+        scroll.reflectScrolledClipView(scroll.contentView)
+    }
+}
+
 /// Scoped to one preview. The query and matches never go through the global
 /// find pasteboard or the library's full-text index.
 @MainActor final class PageTextSearch: ObservableObject {
@@ -24,14 +74,12 @@ import SwiftUI
     }
     private var pending: Task<Void, Never>?
     private var match: DocumentFind.Match?
-    private var prior: NSRange?
-    private var priorPoint: NSPoint?
+    private var prior: TextReadingPosition?
 
     func show() {
         guard textView != nil || document != nil else { return }
         if !visible {
-            prior = textView?.selectedRange()
-            priorPoint = textView?.enclosingScrollView?.contentView.bounds.origin
+            prior = textView.map { TextReadingPosition($0) }
             visible = true
             if !query.isEmpty { search(fromStart: true) }
         }
@@ -45,17 +93,12 @@ import SwiftUI
         pending = nil
         document?.clearFind()
         if let textView {
-            if let prior, NSMaxRange(prior) <= (textView.textStorage?.length ?? 0) { textView.setSelectedRange(prior) }
-            if let priorPoint, let scroll = textView.enclosingScrollView {
-                scroll.contentView.scroll(to: priorPoint)
-                scroll.reflectScrolledClipView(scroll.contentView)
-            }
+            prior?.restore(in: textView)
             textView.window?.makeFirstResponder(textView)
         }
         query = ""
         match = nil
         prior = nil
-        priorPoint = nil
         missed = false
         busy = false
         failed = false

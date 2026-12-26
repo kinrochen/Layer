@@ -120,14 +120,21 @@ private struct ScrollableText: NSViewRepresentable {
         if context.coordinator.size != size || context.coordinator.text != text
             || context.coordinator.articleWidth != articleWidth
         {
-            let widthOnly = context.coordinator.size == size && context.coordinator.text == text
+            let rendered = styled()
+            let position = context.coordinator.size > 0 && view.string == rendered.string
+                ? TextReadingPosition(view) : nil
             context.coordinator.articleWidth = articleWidth
             context.coordinator.size = size
             context.coordinator.text = text
-            view.textStorage?.setAttributedString(styled())
-            if finder.visible {
-                DispatchQueue.main.async { [weak finder] in finder?.search(fromStart: true) }
-            } else if !widthOnly {
+            view.textStorage?.setAttributedString(rendered)
+            if let position {
+                position.restore(in: view)
+            } else if finder.visible {
+                DispatchQueue.main.async { [weak finder, weak view] in
+                    guard let finder, let view, finder.textView === view else { return }
+                    finder.search(fromStart: true)
+                }
+            } else {
                 view.setSelectedRange(NSRange(location: 0, length: 0))
                 view.scrollToBeginningOfDocument(nil)
             }
