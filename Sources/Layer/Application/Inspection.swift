@@ -39,6 +39,7 @@ extension AppDelegate {
                 case "workflow": try await inspectWorkflow(root)
                 case "search-editing": try await inspectSearchEditing()
                 case "shortcut": try inspectShortcutRecording()
+                case "intake": try await inspectIntake()
                 case "workflow-reopen": try await inspectWorkflowUpgrade()
                 case "studio": try await inspectStudio(root)
                 case "backgrounds", "backgrounds-reopen", "backgrounds-removed", "backgrounds-visual":
@@ -68,6 +69,23 @@ extension AppDelegate {
             }
         }
     }
+    func inspectIntake() async throws {
+        guard let model, let png = Bundle.main.url(forResource: "Tide", withExtension: "png"),
+            let pdf = Bundle.main.url(forResource: "Guide", withExtension: "pdf") else { throw LayerError("缺少导入样例") }
+        let webp = Bundle.main.url(forResource: "image", withExtension: "webp")
+            ?? URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("Tests/Fixtures/portrait.webp")
+        model.open(as: .tray)
+        model.collect([.file(png), .file(webp), .file(pdf)])
+        await model.importTask?.value
+        guard model.items.count == 3, model.notice?.text == "已收 3 项 · 1 份副本 · 2 项仅引用" else {
+            throw LayerError("混合导入未说明副本和引用数量，\(model.notice?.text ?? "无提示")")
+        }
+        model.collect([.file(png), .file(pdf), .text("新增纯文字"), .unsupported("故意失败")])
+        await model.importTask?.value
+        guard model.notice?.text == "已收 1 项，重复 2 项，失败 1 项" else { throw LayerError("重复或失败项被计入新增附件") }
+        print("QA intake PNG, WebP, PDF, duplicate and failure counts passed")
+    }
+
     func inspectShortcutRecording() throws {
         guard let model else { throw LayerError("未启动工作区") }
         let prior = model.preferences.shortcut

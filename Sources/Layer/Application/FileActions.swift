@@ -92,7 +92,7 @@ extension AppDelegate {
 extension Workspace {
     func export(_ cards: [Card]) {
         guard !cards.isEmpty, busyMessage == nil else { return }
-        host?.directory(message: "将导出 \(cards.count) 项资料的 Markdown、图片和缺失引用清单。\n\(Portable.omissions)", prompt: "导出到此处") {
+        host?.directory(message: "将导出 \(cards.count) 项资料的 Markdown、图片和缺失引用清单，包含已填写的来源和备注。\n\(Portable.omissions)", prompt: "导出到此处") {
             [weak self] folder in
             guard let self else { return }
             let root = self.paths, name = self.current.name

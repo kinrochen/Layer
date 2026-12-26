@@ -119,21 +119,34 @@ extension Workspace {
                 try? library.savePosition(stored, in: target)
             }
             quickCard = hit.flatMap { state.cards[$0] }
+            // Only committed cards count. A duplicate, repair or failed decode
+            // has no new local copy, even when its input looked like an image.
+            var copies = 0, references = 0
+            for id in result.added {
+                switch state.cards[id]?.kind {
+                case .image: copies += 1
+                case .file: references += 1
+                default: break
+                }
+            }
+            var storage = ""
+            if copies > 0 { storage += " · \(copies) 份副本" }
+            if references > 0 { storage += " · \(references) 项仅引用" }
             if result.needsReview {
                 saveReport(ImportReport(destination: destination, batch: result))
                 let single = result.added.isEmpty && result.failures.isEmpty && result.duplicates.count == 1
                 let duplicateText =
                     !result.repaired.isEmpty
                     ? "已修复图片副本，保留原条目" : (surface != .hidden && currentID == target ? "已有相同内容，已定位原条目" : "已有相同内容，未重复添加")
-                let msg = single ? duplicateText : result.summary
+                let msg = single ? duplicateText : result.summary + storage
                 inform(msg, error: !result.failures.isEmpty, action: .report)
             } else if !result.added.isEmpty {
                 let to = state.folder(target)?.name ?? "暂存区"
                 let message: String
                 if sample != nil {
                     message = "示例已存为独立工作夹"
-                } else if result.cancelled > 0 {
-                    message = result.summary
+                } else if result.cancelled > 0 || !storage.isEmpty {
+                    message = result.summary + storage
                 } else if !preferences.taught && surface != .hidden {
                     message = "现在可以把它拖进别的应用"
                 } else {
@@ -209,7 +222,7 @@ extension Workspace {
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = true
         panel.prompt = "放入"
-        panel.message = "添加到「\(current.name)」。图片会保留副本，其他文件仅引用原件。"
+        panel.message = "添加到「\(current.name)」。PNG、JPEG、HEIC/HEIF 默认保存副本，其他文件仅引用原件。"
         host?.runPanel(panel) { [weak self] in self?.collect(panel.urls.map { .file($0) }) }
     }
     func checkOriginals() {
