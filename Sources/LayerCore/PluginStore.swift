@@ -59,14 +59,17 @@ public struct PluginStore: Sendable {
         let m = package.manifest, fm = FileManager.default
         let folder = try directory(m.id, create: true)
         let target = folder.appendingPathComponent(m.version, isDirectory: true)
-        let old = try? receipt(m.id)
+        let hasReceipt = fm.fileExists(atPath: folder.appendingPathComponent("current.json").path)
+        let old = hasReceipt ? try receipt(m.id) : nil
         if let old {
             guard m.version.compare(old.version, options: .numeric) != .orderedAscending else {
                 throw LayerError("已安装较新版本 \(old.version)，未降级。")
             }
             if old.version == m.version {
                 guard old.matches(package) else { throw LayerError("这个版本已安装且内容不同。请提升版本号再安装。") }
-                return try installed(m.id)
+                // A healthy reinstall is a no-op. A damaged copy can only be
+                // rebuilt from the exact package the receipt recorded.
+                if let current = try? installed(m.id) { return current }
             }
         }
         let stage = folder.appendingPathComponent(".staging-" + UUID().uuidString, isDirectory: true)
@@ -75,6 +78,17 @@ public struct PluginStore: Sendable {
         for (name, data) in package.files { try data.write(to: stage.appendingPathComponent(name), options: .withoutOverwriting) }
         let record = Receipt(id: m.id, version: m.version, digest: package.digest, installation: UUID(), enabled: old?.enabled ?? true)
         guard try record.matches(PluginPackage(reading: stage)) else { throw LayerError("插件写入校验失败。") }
+        if old?.version == m.version {
+            // Invalidate old grants before the replacement becomes executable.
+            // Never run the version cleanup below against the repaired folder.
+            try write(record)
+            if fm.fileExists(atPath: target.path) {
+                _ = try fm.replaceItemAt(target, withItemAt: stage, options: .usingNewMetadataOnly)
+            } else {
+                try fm.moveItem(at: stage, to: target)
+            }
+            return try installed(m.id)
+        }
         // The receipt is the commit point. Nothing executing can observe a partial update.
         if fm.fileExists(atPath: target.path) { try fm.removeItem(at: target) }
         try fm.moveItem(at: stage, to: target)

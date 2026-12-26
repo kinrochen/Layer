@@ -143,6 +143,37 @@ final class PluginTests: XCTestCase {
         XCTAssertThrowsError(try store.uninstall("../Libraries"))
     }
 
+    func testSameVersionRepairRequiresOriginalPackageAndFreshApproval() throws {
+        let store = PluginStore(home: home), id = manifest.id
+        let first = try store.install(package)
+        let position = try add(inbox)
+        let saved = try edit(position, 1280)
+        try store.approve(first, in: db.paths)
+        try store.setEnabled(false, id: id)
+        XCTAssertEqual(try store.install(package).installation, first.installation)
+
+        let folder = home.root.appendingPathComponent("Plugins/\(id)/\(manifest.version)")
+        let copy = home.root.appendingPathComponent("Modified.layerplugin")
+        try (package.script + "\n").write(to: folder.appendingPathComponent("main.js"), atomically: true, encoding: .utf8)
+        try FileManager.default.copyItem(at: folder, to: copy)
+        let changed = try PluginPackage(directory: copy)
+        XCTAssertThrowsError(try store.install(changed))
+        XCTAssertThrowsError(try store.installed(id))
+
+        let repaired = try store.install(package)
+        XCTAssertEqual(repaired.package.digest, package.digest)
+        XCTAssertFalse(repaired.enabled)
+        XCTAssertNotEqual(repaired.installation, first.installation)
+        XCTAssertNotEqual(store.grants(in: db.paths)[id], repaired.installation)
+        XCTAssertThrowsError(try store.approve(first, in: db.paths))
+        try store.approve(repaired, in: db.paths)
+        XCTAssertEqual(try get(position), saved)
+        try FileManager.default.removeItem(at: folder)
+        XCTAssertEqual(try store.install(package).package.digest, package.digest)
+        try Data("invalid".utf8).write(to: folder.deletingLastPathComponent().appendingPathComponent("current.json"))
+        XCTAssertThrowsError(try store.install(package))
+    }
+
     func testInvalidPackageAndState() throws {
         let copy = home.root.appendingPathComponent("My.layerplugin")
         try FileManager.default.copyItem(at: template, to: copy)
