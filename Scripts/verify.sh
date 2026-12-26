@@ -7,6 +7,28 @@ mkdir -p .work
 python3 Scripts/check-contrast.py
 base="$(mktemp -d "$PWD/.work/Verify.XXXXXXXX")"
 (cd "$release_dir" && shasum -a 256 -c SHA256SUMS)
+(
+    # Use a local mountpoint even if the checkout is on a removable volume.
+    disk="$(mktemp -d /private/tmp/Layer-verify.XXXXXXXX)"
+    mounted=false
+    cleanup_disk() {
+        if [[ "$mounted" == true ]]; then hdiutil detach -quiet "$disk/volume" || exit 1; fi
+        rm -f "$disk/Layer-macOS.dmg"
+        rmdir "$disk"
+    }
+    trap cleanup_disk EXIT
+    cp "$release_dir/Layer-macOS.dmg" "$disk/Layer-macOS.dmg"
+    hdiutil verify -quiet "$disk/Layer-macOS.dmg"
+    hdiutil attach -quiet -readonly -nobrowse -noautoopen -mountpoint "$disk/volume" "$disk/Layer-macOS.dmg"
+    mounted=true
+    test "$(readlink "$disk/volume/Applications")" = /Applications
+    test -d "$disk/volume/Layer.app"
+    test ! -L "$disk/volume/Layer.app"
+    cmp Scripts/Layer.dmg-layout "$disk/volume/.DS_Store"
+    cmp Resources/Layer.icns "$disk/volume/.VolumeIcon.icns"
+    codesign --verify --deep --strict --verbose=2 "$disk/volume/Layer.app"
+    diff -r "$release_dir/Layer.app" "$disk/volume/Layer.app"
+)
 ditto -x -k "$release_dir/Layer-macOS.zip" "$base"
 for app in "$release_dir/Layer.app" "$base/Layer.app"; do
     exe="$app/Contents/MacOS/Layer"
@@ -80,4 +102,4 @@ for value in ("继续上次", "点按复制，按住拖出", "打开多选托盘
         sys.exit("Missing expected release feature: " + value)
 print("Merged workflow, tray, settings, direct handle and background markers present. Retired and inspection entry points absent.")
 PY
-echo "Release validated · Apple Silicon · macOS 14.0+ · sandbox · exact ZIP round trip"
+echo "Release validated · Apple Silicon · macOS 14.0+ · sandbox · exact DMG and ZIP round trips"

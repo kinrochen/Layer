@@ -54,6 +54,7 @@ jobs:
         with:
           name: Layer-preview-${{ inputs.version }}
           path: |
+            dist/${{ inputs.version }}/Layer-macOS.dmg
             dist/${{ inputs.version }}/*.zip
             dist/${{ inputs.version }}/SHA256SUMS
           if-no-files-found: error

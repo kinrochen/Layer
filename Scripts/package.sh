@@ -1,5 +1,5 @@
 #!/bin/bash
-# Assemble a stand-alone native app; no Homebrew packages, downloaded dependencies or installer.
+# Assemble a native app and drag-to-install disk image with macOS tools.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 source Scripts/release-settings.sh
@@ -49,10 +49,11 @@ fi
 plutil -lint "$app/Contents/Info.plist"
 codesign --verify --strict --verbose=2 "$app"
 if [[ "$build_kind" == "release" ]]; then
-    # Prepare the archive and digest before touching the previous working app.
+    # Leave the last working build intact until the new packages are complete.
+    Scripts/create-dmg.sh "$app" "$stage/Layer-macOS.dmg"
     ditto -c -k --keepParent "$app" "$stage/Layer-macOS.zip"
     (cd "$app/Contents/Resources" && /usr/bin/zip -Xq "$stage/$train_archive" NightTrain.layerplugin/{manifest.json,view.html,style.css,main.js})
-    (cd "$stage" && shasum -a 256 Layer-macOS.zip "$train_archive" > SHA256SUMS && shasum -a 256 -c SHA256SUMS)
+    (cd "$stage" && shasum -a 256 Layer-macOS.dmg Layer-macOS.zip "$train_archive" > SHA256SUMS && shasum -a 256 -c SHA256SUMS)
 fi
 if [[ -e "$destination/Layer.app" ]]; then
     previous="$(mktemp -d "$PWD/.work/previous.XXXXXXXX")"
@@ -60,7 +61,7 @@ if [[ -e "$destination/Layer.app" ]]; then
 fi
 mv "$app" "$destination/Layer.app"
 if [[ "$build_kind" == "release" ]]; then
-    mv "$stage"/Layer-macOS.zip "$stage/$train_archive" "$stage"/SHA256SUMS "$destination/"
+    mv "$stage"/Layer-macOS.{dmg,zip} "$stage/$train_archive" "$stage"/SHA256SUMS "$destination/"
 fi
 rmdir "$stage"
 echo "$destination/Layer.app"

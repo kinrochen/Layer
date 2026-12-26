@@ -30,7 +30,7 @@ else
     keychain="$private/Layer.keychain-db"
     cleanup() {
         security delete-keychain "$keychain" >/dev/null 2>&1 || true
-        rm -f "$private/certificate.p12" "$private/key.p8" "$private/result.json" "$private/Layer-macOS.zip"
+        rm -f "$private/certificate.p12" "$private/key.p8" "$private/result.json" "$private"/Layer-macOS.{zip,dmg}
         rmdir "$private" 2>/dev/null || true
     }
     trap cleanup EXIT
@@ -50,20 +50,27 @@ else
     [[ "$identity" =~ ^[[:xdigit:]]{40}$ ]] || { echo "Expected one Developer ID Application identity." >&2; exit 1; }
     SIGN_IDENTITY="$identity" SIGN_TIMESTAMP=1 LAYER_USE_EXISTING_BUILD=1 Scripts/package.sh release
     security lock-keychain "$keychain"
-    xcrun notarytool submit "$release_dir/Layer-macOS.zip" --wait --output-format json \
-        --key "$private/key.p8" --key-id "$APPLE_API_KEY_ID" --issuer "$APPLE_API_ISSUER_ID" > "$private/result.json"
-    if [[ "$(plutil -extract status raw "$private/result.json")" != Accepted ]]; then
-        echo "Notarization failed. Submission: $(plutil -extract id raw "$private/result.json")" >&2
-        exit 1
-    fi
-    (
-        cd "$release_dir"
-        xcrun stapler staple Layer.app
-        xcrun stapler validate Layer.app
-        ditto -c -k --keepParent Layer.app "$private/Layer-macOS.zip"
-        mv "$private/Layer-macOS.zip" Layer-macOS.zip
-        shasum -a 256 Layer-macOS.zip "$train_archive" > SHA256SUMS
-    )
+    notarize() {
+        xcrun notarytool submit "$1" --wait --output-format json \
+            --key "$private/key.p8" --key-id "$APPLE_API_KEY_ID" --issuer "$APPLE_API_ISSUER_ID" > "$private/result.json"
+        if [[ "$(plutil -extract status raw "$private/result.json")" != Accepted ]]; then
+            echo "Notarization failed. Submission: $(plutil -extract id raw "$private/result.json")" >&2
+            exit 1
+        fi
+        xcrun stapler staple "$2"
+        xcrun stapler validate "$2"
+    }
+    # Both archives must contain the same stapled app. Sign and notarize the
+    # final disk image separately, then hash the exact bytes users download.
+    notarize "$release_dir/Layer-macOS.zip" "$release_dir/Layer.app"
+    ditto -c -k --keepParent "$release_dir/Layer.app" "$private/Layer-macOS.zip"
+    security unlock-keychain -p "$password" "$keychain"
+    SIGN_IDENTITY="$identity" Scripts/create-dmg.sh "$release_dir/Layer.app" "$private/Layer-macOS.dmg"
+    security lock-keychain "$keychain"
+    notarize "$private/Layer-macOS.dmg" "$private/Layer-macOS.dmg"
+    codesign --verify --strict "$private/Layer-macOS.dmg"
+    mv "$private"/Layer-macOS.{zip,dmg} "$release_dir/"
+    (cd "$release_dir" && shasum -a 256 Layer-macOS.dmg Layer-macOS.zip "$train_archive" > SHA256SUMS)
     notarized=true
 fi
 Scripts/verify.sh

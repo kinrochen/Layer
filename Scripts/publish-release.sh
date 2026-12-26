@@ -25,7 +25,7 @@ python3 Scripts/release-plan.py plan "$VERSION" > "$notes"
     echo
     echo "### 安装"
     echo
-    echo '下载 `Layer-macOS.zip`，解压后将 Layer 拖进「应用程序」。内置夜班列车插件。'
+    echo '打开 `Layer-macOS.dmg`，将 Layer 拖到右侧的「应用程序」文件夹。已内置夜班列车插件。'
     echo
     case "$NOTARIZED" in
         true) echo '已使用 Developer ID 签名并通过 Apple 公证。' ;;
@@ -37,12 +37,12 @@ python3 Scripts/release-plan.py plan "$VERSION" > "$notes"
     echo '安装包 SHA-256'
     echo
     echo '~~~text'
-    grep '  Layer-macOS.zip$' "$release_dir/SHA256SUMS"
+    grep '  Layer-macOS\.dmg$' "$release_dir/SHA256SUMS"
     echo '~~~'
 } >> "$notes"
 (cd "$release_dir" && shasum -a 256 -c SHA256SUMS)
 # gh uploads to a draft first. Publishing creates the tag at the reviewed SHA.
 gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
     --title "Layer $release_version" --notes-file "$notes" --latest \
-    "$release_dir/Layer-macOS.zip" "$release_dir/$train_archive" "$release_dir/SHA256SUMS"
+    "$release_dir/Layer-macOS.dmg" "$release_dir/Layer-macOS.zip" "$release_dir/$train_archive" "$release_dir/SHA256SUMS"
 [[ "$(gh api "$api/git/ref/tags/$tag" --jq .object.sha)" == "$GITHUB_SHA" ]]
