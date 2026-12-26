@@ -70,6 +70,32 @@ updateLocation();
 window.addEventListener("scroll", updateLocation, { passive: true });
 window.addEventListener("resize", updateLocation);
 
+// Only mount the bundled plugin while the visitor is trying it. No account or saved state.
+const train = document.querySelector("#train");
+if (train.showModal) {
+  const start = document.querySelector(".try-train");
+  const frame = train.querySelector("iframe");
+  start.hidden = false;
+  start.addEventListener("click", () => {
+    frame.src = "assets/night-train.html";
+    train.showModal();
+  });
+  train.querySelector("button").addEventListener("click", () => train.close());
+  // Esc inside the sandbox does not bubble to the surrounding dialog.
+  window.addEventListener("message", event => {
+    if (train.open && event.source === frame.contentWindow && event.data === "layer:close-night-train") {
+      train.close();
+    }
+  });
+  train.addEventListener("click", event => {
+    if (event.target === train) train.close();
+  });
+  train.addEventListener("close", () => {
+    frame.removeAttribute("src");
+    start.focus({ preventScroll: true });
+  });
+}
+
 // Keep the movie off the initial page load. The normal link also works without JavaScript.
 const film = document.querySelector("#film");
 const watch = document.querySelector(".watch");

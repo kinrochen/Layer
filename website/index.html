@@ -134,8 +134,8 @@
     <section id="plugins" class="plugins" aria-labelledby="plugin-title">
       <div class="frame">
         <div class="section-title">
-          <h2 id="plugin-title">桌上还可以放个计时器</h2>
-          <p>小工具也能和资料摆在一起。每个工作夹可以单独记录进度，也可以共用。</p>
+          <h2 id="plugin-title">边桌上，还能开一趟列车</h2>
+          <p>点「＋」选插件，把常用工具摆在资料旁。换张桌，可以带上进度，也可以重新开始。</p>
         </div>
         <div class="pair">
           <article class="glass night">
@@ -145,7 +145,10 @@
             <div>
               <h3>夜班列车 · 专注计时</h3>
               <p>从镰仓到江之岛，给自己 25 分钟写完邀请函。窗外风景一路变换，到站时把任务、时长和留言收进车票夹。</p>
-              <a class="text-link" href="https://github.com/kinrochen/Layer/blob/main/docs/夜班列车.md">查看五条线路 <svg class="icon" aria-hidden="true"><use href="#ArrowUpRight"/></svg></a>
+              <div class="ride-links">
+                <button class="try-train" type="button" aria-haspopup="dialog" aria-controls="train" hidden><svg class="icon" aria-hidden="true"><use href="#PlayCircle"/></svg>试乘夜班列车</button>
+                <a class="text-link" href="https://github.com/kinrochen/Layer/blob/main/docs/夜班列车.md">查看五条线路 <svg class="icon" aria-hidden="true"><use href="#ArrowUpRight"/></svg></a>
+              </div>
             </div>
           </article>
           <article class="glass custom">
@@ -221,6 +224,15 @@
     <a href="https://github.com/kinrochen/Layer/releases">版本记录 <svg class="icon" aria-hidden="true"><use href="#ArrowUpRight"/></svg></a>
     <a href="#overview">回到顶部 <svg class="icon" aria-hidden="true"><use href="#ArrowUp"/></svg></a>
   </footer>
+
+  <dialog id="train" aria-labelledby="ride-title" aria-describedby="ride-hint">
+    <div class="train-title">
+      <strong id="ride-title">夜班列车</strong>
+      <button type="button" aria-label="关闭试乘" autofocus><svg class="icon" aria-hidden="true"><use href="#X"/></svg></button>
+    </div>
+    <iframe title="试乘夜班列车插件" sandbox="allow-scripts" width="516" height="382"></iframe>
+    <p id="ride-hint">网页试乘，关闭后不保留进度和车票。</p>
+  </dialog>
 
   <dialog id="film" aria-label="Layer 宣传短片">
     <button type="button" aria-label="关闭短片"><svg class="icon" aria-hidden="true"><use href="#X"/></svg></button>
