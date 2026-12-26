@@ -316,6 +316,10 @@ details p { padding: 0 22px 16px 0; font-size: 16px; }
 .obtain h2 { font-size: 26px; letter-spacing: -.03em; }
 .obtain p { font-size: 14px; color: var(--secondary); }
 .identity p { margin-top: 5px; }
+.identity { flex-shrink: 0; }
+.distribution { max-width: 25em; }
+.distribution a { font-size: 14px; color: var(--accent); }
+.distribution a:hover { text-decoration: underline; }
 .access .button { height: 48px; padding-inline: 21px; }
 footer { gap: 26px; color: #515e74; font-size: 14px; padding: 22px 12px; }
 footer span { font: 610 19px/1 var(--display); letter-spacing: -.045em; }
@@ -361,7 +365,7 @@ dialog button {
   .pair { gap: 18px; }
   .help { grid-template-columns: 30% 66%; }
   .access { flex-direction: column; align-items: flex-end; }
-  .access p { order: 1; }
+  .distribution { order: 1; text-align: right; }
 }
 @media (max-width: 760px) {
   :root { scroll-padding-top: 62px; }
@@ -406,6 +410,7 @@ dialog button {
   details p { font-size: 15px; padding-right: 12px; }
   .obtain { flex-direction: column; padding: 18px 13px; gap: 15px; }
   .access { align-items: center; gap: 8px; }
+  .distribution { text-align: center; }
   .identity { gap: 8px; }
   .identity img { width: 70px; }
   .obtain h2 { font-size: 24px; }

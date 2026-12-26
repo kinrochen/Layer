@@ -1,6 +1,2 @@
-// 上传 ZIP 到 GitHub Releases 后，在这里填写发布版本和直接下载地址。
-// 例如 https://github.com/kinrochen/Layer/releases/latest/download/Layer-macOS.zip
-window.layerRelease = {
-  version: "1.4.2",
-  downloadUrl: "",
-};
+// GitHub Pages 部署时由 Scripts/site-release.py 生成，源码预览保留构建入口。
+window.layerRelease = null;

@@ -1,4 +1,4 @@
-const { version, downloadUrl } = window.layerRelease || {};
+const { version, downloadUrl, notarized } = window.layerRelease || {};
 if (version) document.querySelector("[data-version]").textContent = "v" + version;
 if (downloadUrl?.trim()) {
   const action = document.querySelector("[data-action]");
@@ -8,7 +8,10 @@ if (downloadUrl?.trim()) {
   installer.href = action.href;
   installer.hidden = false;
   document.querySelector("[data-build]").hidden = true;
-  document.querySelector("[data-status]").textContent = "解压后，将 Layer 拖入「应用程序」。";
+  document.querySelector("[data-status]").textContent = notarized
+    ? "已通过 Apple 公证。解压后，将 Layer 拖入「应用程序」。"
+    : "本版使用临时签名，未经 Apple 公证，macOS 可能会阻止打开。";
+  document.querySelector("[data-release]").hidden = false;
 }
 
 // Show the full sequence when no script runs. With JS, an expanded item

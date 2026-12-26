@@ -5,8 +5,14 @@ on:
     branches: [main]
     paths:
       - "website/**"
+      - "Scripts/site-release.py"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      expected_tag:
+        required: true
+        type: string
 
 concurrency:
   group: pages
@@ -14,14 +20,23 @@ concurrency:
 
 jobs:
   upload:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@v7
         with:
-          sparse-checkout: website
+          ref: main
+          sparse-checkout: |
+            website
+            Scripts
           persist-credentials: false
+      - name: Resolve the latest published Mac download
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_TAG: ${{ inputs.expected_tag }}
+        run: python3 Scripts/site-release.py
       - uses: actions/upload-pages-artifact@v5
         with:
           path: website
