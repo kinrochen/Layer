@@ -87,6 +87,12 @@
 
 [提词器插件包](Plugins/Teleprompter.layerplugin/) · [使用现有版本手动安装](PluginKit/README.md)
 
+### 色卡配色收藏（开发版）
+
+在「＋ → 插件」选择「安装色卡配色收藏…」。为项目新建一组配色，点选颜色或一次粘贴多个 HEX 色值，再点「收藏」。点色块或「整组」后按 ⌘C 复制。可在 HEX 和 RGB 之间切换。
+
+[色卡插件包](Plugins/Palette.layerplugin/) · [配色组操作](PluginKit/README.md#色卡配色收藏)
+
 ### 做一个自己的插件
 
 在「设置 → 插件」中复制开发规范，或从[示例模板](PluginKit/templates/AspectRatio.layerplugin/)开始。用 HTML、CSS 和 JavaScript 编写界面，将整个 `.layerplugin` 文件夹导入 Layer。请只安装来源可信的插件。
@@ -131,8 +137,10 @@ open "dist/$(plutil -extract CFBundleShortVersionString raw Resources/Info.plist
 Scripts/swift test --filter PluginTests
 node --test PluginKit/tests/night-train.test.mjs
 node --test PluginKit/tests/teleprompter.test.mjs
+node --test PluginKit/tests/palette.test.mjs
 python3 -B PluginKit/layer_plugin.py check Plugins/NightTrain.layerplugin
 python3 -B PluginKit/layer_plugin.py check Plugins/Teleprompter.layerplugin
+python3 -B PluginKit/layer_plugin.py check Plugins/Palette.layerplugin
 ```
 
 </details>

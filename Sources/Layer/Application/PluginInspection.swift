@@ -114,6 +114,52 @@ extension AppDelegate {
             try check(result == "ok", "\(name) · \(result)")
             try await snapshot(view, name)
         }
+        func reopenCompact() async throws -> PluginRuntime {
+            model.open(as: .tray)
+            await wait(100)
+            try check(!a.ready, "切换到托盘后插件仍在运行")
+            model.open(as: .board)
+            let reopened = try await running(p.id)
+            try await compact()
+            return reopened
+        }
+        if target == "palette" {
+            try await checkView(a, "palette", """
+                $('create').click();
+                change('draft', '春季发布会');
+                $('apply').click();
+                await wait(240);
+                change('hex', '#abc, #ff0055 2a924e\\n#ABC');
+                $('add').click();
+                await wait(240);
+                if ($('swatches').children.length !== 3) return '批量收藏或去重失败';
+                $('swatches').children[1].click();
+                const selected = () => $('value').value.slice($('value').selectionStart, $('value').selectionEnd);
+                if (selected() !== '#FF0055') return '未选中单个色值';
+                $('all').click();
+                if (selected() !== '#AABBCC #FF0055 #2A924E') return '未选中整组色值';
+                """)
+            try await checkView(a, "palette-rgb", """
+                change('format', 'rgb');
+                await wait(240);
+                if (!$('value').value.includes('rgb(255,0,85)')) return '整组格式转换失败';
+                """)
+            let reopened = try await reopenCompact()
+            try await checkView(reopened, "palette-compact", """
+                if (!$('groups').selectedOptions[0].textContent.includes('春季发布会') ||
+                    $('swatches').children.length !== 3 || $('format').value !== 'rgb') return '配色组或偏好未恢复';
+                $('swatches').children[1].click();
+                if ($('value').value !== 'rgb(255,0,85)') return '色值未恢复';
+                """)
+            try await checkView(reopened, "palette-edit", """
+                $('edit').click();
+                change('draft', '#246');
+                if ($('adjust').value !== '#224466') return '调色预览未更新';
+                """)
+            model.collapse(restoreFocus: false, immediately: true)
+            print("QA plugins passed")
+            return
+        }
         if target == "teleprompter" {
             try await checkView(a, "script", """
                 change('script', '今天我们从海边出发。\\n第二站，穿过松林，沿着海岸一直走到灯塔。\\n最后一站是码头。');
@@ -133,12 +179,7 @@ extension AppDelegate {
                 await wait(180);
                 if ($('tape').getBoundingClientRect().top !== paused) return '空格未暂停';
                 """)
-            model.open(as: .tray)
-            await wait(100)
-            try check(!a.ready, "提词器未停止")
-            model.open(as: .board)
-            let reopened = try await running(p.id)
-            try await compact()
+            let reopened = try await reopenCompact()
             try await checkView(reopened, "reading-compact", """
                 if ($('reader').hidden || !$('tape').textContent.includes('第二站') ||
                     $('font').value !== '32' || $('speed').value !== '15') return '提词内容或偏好未恢复';

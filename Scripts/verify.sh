@@ -99,7 +99,7 @@ for value in ("继续上次", "点按复制，按住拖出", "打开多选托盘
               "托盘回到屏边", "记住上次手动切换的模式。临时取用资料不会影响下次打开。",
               "项资料仅引用原件。请在 Finder 里另存这些文件。", "GlassRow",
               "FrostedPanel", "WindowBackdrop", "SettingsNavigation", "WebPageExcerpt",
-              "boardInBackground", "recallBoard", "studio.chen.night-train", "studio.chen.teleprompter",
+              "boardInBackground", "recallBoard", "studio.chen.night-train", "studio.chen.teleprompter", "studio.chen.palette",
               "复制开发规范", "PluginRuntime", "PluginAccess.json", "cn.chenstudio.Layer.offline.v1",
               "LayerDesktopFrost", "WorkspaceBackground.png", "移除自定义图片", "EdgeHandleDrag",
               "EdgePositionEditor", "EdgeMapInput", "按住拖到任意位置，松开自动贴到最近的屏边。右键可调整唤起设置。", "把手位置与唤起…", "单击打开或收起，右键或按住 Control 点按查看菜单"):

@@ -1,0 +1,44 @@
+<section id="palette" aria-label="色卡配色收藏">
+  <header>
+    <div class="menu">
+      <select id="groups" aria-label="切换配色组"></select>
+    </div>
+    <button id="manage" type="button">管理</button>
+    <button id="create" type="button">＋ 新建</button>
+  </header>
+  <div id="swatches" role="group" aria-label="选择颜色"></div>
+  <div id="tools">
+    <div class="row">
+      <div class="menu">
+        <select id="format" aria-label="色值格式">
+          <option value="hex">HEX</option>
+          <option value="rgb">RGB</option>
+        </select>
+      </div>
+      <textarea id="value" rows="1" aria-label="选中色值，按 ⌘C 复制" readonly="readonly"></textarea>
+      <button type="button" id="all" aria-label="选中整组色值">整组</button>
+      <button type="button" id="edit" aria-label="编辑当前颜色">编辑</button>
+    </div>
+    <div class="row">
+      <input type="color" id="picker" aria-label="选择新颜色" value="#637bec"/>
+      <textarea id="hex" rows="1" placeholder="粘贴 HEX，可多个" aria-label="输入一个或多个 HEX 色值，用空格、换行或逗号分隔" autocomplete="off"></textarea>
+      <button type="button" id="add" class="primary">收藏</button>
+    </div>
+  </div>
+  <div id="editor" hidden="hidden">
+    <div class="row">
+      <label id="caption" for="draft"></label>
+      <button type="button" id="remove"></button>
+    </div>
+    <div class="row">
+      <input type="color" id="adjust" aria-label="调整当前颜色"/>
+      <input id="draft" type="text" autocomplete="off"/>
+      <button type="button" id="cancel">取消</button>
+      <button type="button" id="apply" class="primary">保存</button>
+    </div>
+  </div>
+  <footer>
+    <span id="notice" role="status"></span>
+    <button type="button" id="retry" hidden="hidden">重试</button>
+  </footer>
+</section>

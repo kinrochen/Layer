@@ -12,6 +12,8 @@ struct BundledPlugin: Identifiable {
                       symbol: "tram.fill", summary: "选一条线路，专注一程，到站收下车票。"),
         BundledPlugin("Teleprompter", id: "studio.chen.teleprompter", name: "提词器",
                       symbol: "text.viewfinder", summary: "粘贴口播稿，调整字号和滚动速度，按段重读。"),
+        BundledPlugin("Palette", id: "studio.chen.palette", name: "色卡配色收藏",
+                      symbol: "paintpalette.fill", summary: "按项目收藏配色，点选单色或整组，取用 HEX 或 RGB 色值。"),
     ].compactMap { $0 }
 
     private init?(_ resource: String, id: String, name: String, symbol: String, summary: String) {

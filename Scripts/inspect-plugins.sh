@@ -8,12 +8,12 @@ echo "$base"
 app="$base/Layer.app"
 case "${1:-}" in
     template) ;;
-    ""|night-train|teleprompter)
+    ""|night-train|teleprompter|palette)
         source Scripts/bundled-plugins.sh
         copy_bundled_plugins "$app/Contents/Resources"
         cp Resources/LayerPluginGuide.md "$app/Contents/Resources/"
         ;;
-    *) echo "Use Scripts/inspect-plugins.sh [night-train|teleprompter|template]" >&2; exit 2 ;;
+    *) echo "Use Scripts/inspect-plugins.sh [night-train|teleprompter|palette|template]" >&2; exit 2 ;;
 esac
 bin=".build/debug/Layer"
 if [[ ! -x "$bin" ]] || [[ -n "$(find Sources -name '*.swift' -newer "$bin" -print -quit)" ]]; then

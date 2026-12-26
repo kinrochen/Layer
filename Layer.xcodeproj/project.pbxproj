@@ -38,6 +38,10 @@
 			isa = PBXBuildFile;
 			fileRef = 1A4E000000000000000000F5 /* Teleprompter.layerplugin */;
 		};
+		1A4E000000000000000000F8 /* Palette.layerplugin in Resources */ = {
+			isa = PBXBuildFile;
+			fileRef = 1A4E000000000000000000F7 /* Palette.layerplugin */;
+		};
 		1A4E000000000000000000F4 /* LayerPluginGuide.md in Resources */ = {
 			isa = PBXBuildFile;
 			fileRef = 1A4E000000000000000000F3 /* LayerPluginGuide.md */;
@@ -150,6 +154,12 @@
 			path = Plugins/Teleprompter.layerplugin;
 			sourceTree = SOURCE_ROOT;
 		};
+		1A4E000000000000000000F7 /* Palette.layerplugin */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = folder;
+			path = Plugins/Palette.layerplugin;
+			sourceTree = SOURCE_ROOT;
+		};
 		1A4E000000000000000000F3 /* LayerPluginGuide.md */ = {
 			isa = PBXFileReference;
 			lastKnownFileType = net.daringfireball.markdown;
@@ -214,6 +224,7 @@
 				1A4E00000000000000000005 /* Guide.pdf */,
 				1A4E000000000000000000F1 /* NightTrain.layerplugin */,
 				1A4E000000000000000000F5 /* Teleprompter.layerplugin */,
+				1A4E000000000000000000F7 /* Palette.layerplugin */,
 				1A4E000000000000000000F3 /* LayerPluginGuide.md */,
 				1A4E00000000000000000012 /* Info.plist */,
 				1A4E00000000000000000013 /* Layer.entitlements */,
@@ -290,6 +301,7 @@
 				1A4E00000000000000000006 /* Guide.pdf in Resources */,
 				1A4E000000000000000000F2 /* NightTrain.layerplugin in Resources */,
 				1A4E000000000000000000F6 /* Teleprompter.layerplugin in Resources */,
+				1A4E000000000000000000F8 /* Palette.layerplugin in Resources */,
 				1A4E000000000000000000F4 /* LayerPluginGuide.md in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
