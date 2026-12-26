@@ -213,6 +213,12 @@ extension Workspace {
         if page != .search { push(.search) }
         query()
     }
+    func setSearchScope(_ scope: SearchScope) {
+        guard scope != search.scope else { return }
+        search.scope = scope
+        search.results = []
+        query()
+    }
     func query(more: Bool = false) {
         indexing?.cancel()
         search.openAfterSearch = false
@@ -236,8 +242,8 @@ extension Workspace {
             guard !Task.isCancelled else { return }
             let work = Task.detached(priority: .userInitiated) {
                 index.find(
-                    data.word, current: origin, filter: data.filter, includeArchived: data.archived, limit: data.count + 1,
-                    imageWords: words)
+                    data.word, current: origin, scope: data.scope, filter: data.filter, includeArchived: data.archived,
+                    limit: data.count + 1, imageWords: words)
             }
             let result = await withTaskCancellationHandler {
                 await work.value
@@ -271,7 +277,9 @@ extension Workspace {
     func previewResult(_ id: UUID? = nil) {
         guard page == .search, !search.busy else { return }
         let hits = search.results
-        guard let focus = id ?? (hits.indices.contains(search.focus) ? hits[search.focus].id : nil) else { return }
+        guard let focus = id ?? (hits.indices.contains(search.focus) ? hits[search.focus].id : nil),
+            hits.contains(where: { $0.id == focus })
+        else { return }
         if let entry = state.entries[focus] {
             lookEntry(entry, sequence: hits.compactMap { state.entries[$0.id]?.id })
         } else if state.cards[focus] != nil {
@@ -289,7 +297,7 @@ extension Workspace {
         if search.results.indices.contains(search.focus) { selectResult(search.results[search.focus]) }
     }
     func selectResult(_ hit: SearchResult) {
-        guard page == .search, !search.busy else { return }
+        guard page == .search, !search.busy, search.results.contains(hit) else { return }
         guard state.folder(hit.folderID) != nil else {
             query()
             return

@@ -4,6 +4,8 @@ import SwiftUI
 struct SearchPage: View {
     @ObservedObject var model: Workspace
     @FocusState private var focused: Bool
+    private var canIncludeArchived: Bool { model.search.scope == .all || model.current.archived }
+
     private func parameter<Value: Equatable>(_ key: WritableKeyPath<SearchData, Value>) -> Binding<Value> {
         Binding(
             get: { model.search[keyPath: key] },
@@ -31,11 +33,17 @@ struct SearchPage: View {
                 TypeFilter(
                     label: "搜索类型", selected: parameter(\.filter),
                     options: SearchFilter.allCases.map { ($0, $0 == .all ? "全部类型" : $0.rawValue) })
-                Spacer()
-                Toggle("包括已归档", isOn: parameter(\.archived)).toggleStyle(.switch).controlSize(.small).layerText(12)
+                Spacer(minLength: 0)
+                if canIncludeArchived {
+                    Toggle("包括已归档", isOn: parameter(\.archived)).toggleStyle(.switch).controlSize(.small).layerText(12)
+                } else {
+                    Label(model.current.name, systemImage: model.current.isInbox ? "tray" : "folder")
+                        .layerText(12, .medium, Ink.secondary).lineLimit(1).truncationMode(.middle).help(model.current.name)
+                }
             }.frame(minHeight: 30)
             results
         }.padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 12)
+            .onChange(of: model.search.scope) { focused = true }
             .task(id: model.previewID) {
                 await Task.yield()
                 guard !Task.isCancelled, model.page == .search, model.surface != .hidden else { return }
@@ -46,11 +54,14 @@ struct SearchPage: View {
         if model.search.word.stripped.isEmpty {
             ScrollView {
                 VStack(alignment: .leading, spacing: 8) {
-                    SectionLabel("最近的工作夹")
-                    ForEach(model.orderedFolders.prefix(6)) { f in
-                        RowAction("folder", f.name, detail: f.modified.relativeLabel) { model.open(f.id) }.paper(radius: 11)
+                    if model.search.scope == .all {
+                        SectionLabel("最近的工作夹")
+                        ForEach(model.orderedFolders.prefix(6)) { f in
+                            RowAction("folder", f.name, detail: f.modified.relativeLabel) { model.open(f.id) }
+                                .paper(radius: 11)
+                        }
                     }
-                    if model.state.collections().isEmpty {
+                    if model.search.scope == .currentFolder || model.state.collections().isEmpty {
                         SimpleEmpty(
                             symbol: "text.magnifyingglass", title: "在本机查找",
                             detail: model.preferences.imageText == true
@@ -62,10 +73,13 @@ struct SearchPage: View {
             ScrollView {
                 SimpleEmpty(symbol: "magnifyingglass", title: "没有找到匹配的资料", detail: "可以减少关键词，或扩大查找范围。")
                 VStack(spacing: 6) {
+                    if model.search.scope == .currentFolder {
+                        RowAction("magnifyingglass", "搜索全部工作夹") { model.setSearchScope(.all) }
+                    }
                     if model.search.filter != .all {
                         RowAction("line.3.horizontal.decrease.circle", "清除类型筛选") { parameter(\.filter).wrappedValue = .all }
                     }
-                    if !model.search.archived {
+                    if canIncludeArchived && !model.search.archived {
                         RowAction("archivebox", "扩大到已归档") { parameter(\.archived).wrappedValue = true }
                     }
                     RowAction("trash", "查看最近删除") { model.push(.trash) }

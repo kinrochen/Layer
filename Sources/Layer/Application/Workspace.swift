@@ -34,6 +34,7 @@ struct Location {
 }
 struct SearchData {
     var word = ""
+    var scope: SearchScope = .all
     var filter: SearchFilter = .all
     var archived = false
     var results: [SearchResult] = []

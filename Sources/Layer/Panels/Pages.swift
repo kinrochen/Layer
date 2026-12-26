@@ -93,6 +93,12 @@ struct PageContent: View {
             ToolButton("folder.badge.plus", "新建工作夹  ⇧⌘N") { model.folderForm(.new) }
         case .archive, .gallery:
             ToolButton("magnifyingglass", "搜索资料") { model.beginSearch() }
+        case .search:
+            Picker("搜索范围", selection: Binding(get: { model.search.scope }, set: model.setSearchScope)) {
+                Text("全部").tag(SearchScope.all)
+                Text(model.current.isInbox ? "暂存区" : "当前工作夹").tag(SearchScope.currentFolder)
+            }.pickerStyle(.segmented).labelsHidden().fixedSize()
+                .help("搜索全部工作夹或仅搜索「\(model.current.name)」")
         case .timeline: Pill("追加", "plus", style: .quiet, height: 30) { model.startEdit(.addEntry) }
         case .preview(let id):
             if let card = model.state.cards[id] {

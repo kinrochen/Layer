@@ -1,5 +1,9 @@
 import Foundation
 
+public enum SearchScope: Hashable, Sendable {
+    case all, currentFolder
+}
+
 public enum SearchFilter: String, CaseIterable, Identifiable, Sendable {
     case all = "全部"
     case image = "图片"
@@ -121,7 +125,7 @@ public struct SearchIndex: Sendable {
         }
     }
     public func find(
-        _ text: String, current: UUID, filter: SearchFilter = .all,
+        _ text: String, current: UUID, scope: SearchScope = .all, filter: SearchFilter = .all,
         includeArchived: Bool = false, limit: Int = 120, imageWords: [UUID: String] = [:]
     ) -> [SearchResult] {
         let normalized = text.stripped.normalizedSearch
@@ -130,7 +134,8 @@ public struct SearchIndex: Sendable {
         var matches: [(doc: Document, score: Int)] = []
         for stored in documents.values {
             if Task.isCancelled { return [] }
-            guard active.contains(stored.folderID), (includeArchived || !archived.contains(stored.folderID)),
+            guard scope == .all || stored.folderID == current,
+                active.contains(stored.folderID), (includeArchived || !archived.contains(stored.folderID)),
                 filter == .all || filter == stored.category
             else { continue }
             var d = stored
