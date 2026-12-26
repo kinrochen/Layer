@@ -181,6 +181,35 @@ extension AppDelegate {
             throw LayerError("空结果打开了旧条目或焦点越界")
         }
         print("QA changing query with arrows and Return passed for 4, 1 and 0 results")
+        model.back()
+        let destination = try model.library.createFolder("移动目标")
+        guard let folder = model.state.folder(destination) else { throw LayerError("缺少移动目标") }
+        for expected: Set<UUID> in [[ids[1]], [ids[3]], [ids[0], ids[2]]] {
+            if expected.count == 1, let target = expected.first, let card = model.state.cards[target] {
+                model.beginSearch()
+                model.search.word = card.body
+                model.query()
+                try await waitForSearch()
+                model.openFocusedResult()
+            } else {
+                model.select(ids[0])
+                model.step(1, extend: true)
+            }
+            guard model.selection == expected else { throw LayerError("移动前选区已扩大") }
+            model.moveForm(model.selected)
+            model.move(to: folder)
+            guard Set(model.state.list(destination).map(\.id)) == expected else { throw LayerError("移动范围错误") }
+            model.undo()
+            guard model.items.count == 4, model.stacks.cover(ids[1]) == ids[3] else { throw LayerError("撤销移动后叠放未恢复") }
+            model.selection = expected
+            model.preferences.firstDelete = true
+            model.askRemoval(.items(model.selected.map(\.id)))
+            model.removeConfirmed()
+            guard Set(ids.filter { model.state.activeCard($0) == nil }) == expected else { throw LayerError("移除范围错误") }
+            model.undo()
+            guard model.items.count == 4, model.stacks.cover(ids[1]) == ids[3] else { throw LayerError("撤销移除后叠放未恢复") }
+        }
+        print("QA move, remove and undo passed for hidden hit, cover hit and visible range")
     }
 
     private func inspectBoardButtons(_ root: URL) async throws {
