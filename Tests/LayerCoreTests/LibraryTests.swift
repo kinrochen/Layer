@@ -66,6 +66,68 @@ final class LibraryTests: XCTestCase {
         XCTAssertEqual(store.state.cards[ids[1]]?.original, resolved)
     }
 
+    func testFileDraftFollowsRelinkUndoAndRedoWithoutLosingLaterEdits() throws {
+        let url = temp.appendingPathComponent("初稿.pdf")
+        try Data("示例".utf8).write(to: url)
+        let id = try add([.file(url)]).added[0]
+        let card = try XCTUnwrap(store.state.cards[id])
+        var draft = Draft(id: id, folderID: inbox, purpose: .editCard)
+        draft.title = card.title
+        draft.comment = "第一处"
+        draft.basedOn = card.modified
+        try store.saveDraft(draft)
+        let replacement = Original(name: "修订版.pdf", size: 18)
+        try store.relink(id, to: replacement)
+        var edited = try XCTUnwrap(store.state.drafts[draft.key])
+        XCTAssertEqual(edited.title, replacement.name)
+        edited.comment += "，第二处"
+        edited.modified = draft.modified.addingTimeInterval(1)
+        try store.saveDraft(edited)
+        try store.undo()
+        XCTAssertEqual(store.state.drafts[draft.key]?.basedOn, card.modified)
+        XCTAssertEqual(store.state.drafts[draft.key]?.title, card.title)
+        XCTAssertEqual(store.state.drafts[draft.key]?.comment, edited.comment)
+        try store.redo()
+        try restart()
+        try store.submit(try XCTUnwrap(store.state.drafts[draft.key]))
+        XCTAssertEqual(store.state.cards[id]?.title, replacement.name)
+        XCTAssertEqual(store.state.cards[id]?.original, replacement)
+        XCTAssertEqual(store.state.cards[id]?.comment, edited.comment)
+        XCTAssertNil(store.state.drafts[draft.key])
+    }
+
+    func testFileDraftKeepsCustomTitleAcrossRefreshAndRejectsOtherConflicts() throws {
+        let url = temp.appendingPathComponent("封面.pdf")
+        try Data("示例".utf8).write(to: url)
+        let id = try add([.file(url)]).added[0]
+        let card = try XCTUnwrap(store.state.cards[id])
+        var draft = Draft(id: id, folderID: inbox, purpose: .editCard)
+        draft.title = "我自己的标题"
+        draft.comment = "新的批注"
+        draft.basedOn = card.modified
+        try store.saveDraft(draft)
+        let folder = try store.createFolder("迁移项目", moving: [id])
+        var renamed = try XCTUnwrap(card.original)
+        renamed.name = "原件改名.pdf"
+        try store.refreshReferences([id: renamed], matching: store.state.list(folder))
+        try store.undo()
+        XCTAssertEqual(store.state.cards[id]?.title, renamed.name)
+        XCTAssertEqual(store.state.drafts[draft.key]?.folderID, inbox)
+        try store.redo()
+        try store.submit(try XCTUnwrap(store.state.drafts[draft.key]))
+        XCTAssertEqual(store.state.cards[id]?.title, draft.title)
+        XCTAssertEqual(store.state.cards[id]?.comment, draft.comment)
+        XCTAssertEqual(store.state.cards[id]?.original, renamed)
+
+        var stale = Draft(id: id, folderID: folder, purpose: .editCard)
+        stale.basedOn = card.modified
+        stale.comment = "不应覆盖新批注"
+        try store.saveDraft(stale)
+        try store.relink(id, to: Original(name: renamed.name, size: 128))
+        XCTAssertThrowsError(try store.submit(try XCTUnwrap(store.state.drafts[stale.key])))
+        XCTAssertEqual(store.state.cards[id]?.comment, draft.comment)
+    }
+
     func testA03RelaunchWithFourTypes() throws {
         let image = try picture()
         let pdf = temp.appendingPathComponent("手册.pdf")

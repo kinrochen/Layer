@@ -128,6 +128,11 @@ struct Changes {
             var dest = reverse ? e.before : e.after
             if e.before?.original == e.after?.original, let current = state.cards[e.key] {
                 dest?.original = current.original
+                // A background rename may have happened since a move or layout edit.
+                if current.kind == .file && e.before?.modified == e.after?.modified {
+                    dest?.title = current.title
+                    dest?.modified = current.modified
+                }
             }
             output.cards[e.key] = dest
         }
@@ -143,7 +148,11 @@ struct Changes {
         // Keep its text, but follow the item back to its actual container.
         for edit in cards {
             let key = Draft.Purpose.editCard.rawValue + edit.key.uuidString
-            if let owner = output.cards[edit.key]?.folderID { output.drafts[key]?.folderID = owner }
+            guard let card = output.cards[edit.key] else { continue }
+            output.drafts[key]?.folderID = card.folderID
+            if edit.before?.original != edit.after?.original, let previous = state.cards[edit.key] {
+                output.drafts[key]?.followReference(from: previous, to: card)
+            }
         }
         for edit in entries {
             let key = Draft.Purpose.editEntry.rawValue + edit.key.uuidString

@@ -40,6 +40,15 @@ private extension Draft {
     }
 }
 
+extension Draft {
+    /// Only advance a draft that still matched the card before its reference changed.
+    mutating func followReference(from old: Card, to updated: Card) {
+        guard basedOn == old.modified else { return }
+        if title == old.title { title = updated.title }
+        basedOn = updated.modified
+    }
+}
+
 /// Serial writer owned by the app's main actor. Image decoding, search and backup use value snapshots instead.
 public final class Library {
     public let paths: LibraryPaths
@@ -408,12 +417,17 @@ public final class Library {
         }
     }
     private static func replaceReference(_ c: Card, with original: Original, in next: inout LibraryState, refresh: Bool) {
-        if c.title == c.original?.name { next.cards[c.id]?.title = original.name }
-        next.cards[c.id]?.original = original
+        guard c.original != original else { return }
+        var updated = c
+        if c.title == c.original?.name { updated.title = original.name }
+        updated.original = original
         if !refresh || c.original?.name != original.name {
-            next.cards[c.id]?.modified = Date()
-            next.folders[c.folderID]?.modified = Date()
+            updated.modified = Date()
+            next.folders[c.folderID]?.modified = updated.modified
+            let key = Draft.Purpose.editCard.rawValue + c.id.uuidString
+            next.drafts[key]?.followReference(from: c, to: updated)
         }
+        next.cards[c.id] = updated
     }
 }
 
