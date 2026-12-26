@@ -38,7 +38,9 @@ done
 install -m 755 "$bin" "$app/Contents/MacOS/Layer"
 if [[ "$build_kind" == "release" ]]; then
     plutil -replace CFBundleIdentifier -string "cn.chenstudio.Layer" "$app/Contents/Info.plist"
-    codesign --force --sign "${SIGN_IDENTITY:--}" --options runtime --entitlements Resources/Layer.entitlements "$app"
+    sign_args=(--force --sign "${SIGN_IDENTITY:--}" --options runtime --entitlements Resources/Layer.entitlements)
+    if [[ "${SIGN_TIMESTAMP:-}" == 1 && "${SIGN_IDENTITY:--}" != - ]]; then sign_args+=(--timestamp); fi
+    codesign "${sign_args[@]}" "$app"
 else
     xcrun swift -module-cache-path "$PWD/.work/module-cache" Scripts/Artwork.swift "$app/Contents/Resources" --gallery
     plutil -replace CFBundleIdentifier -string "cn.chenstudio.Layer.qa" "$app/Contents/Info.plist"

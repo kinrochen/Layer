@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img alt="Layer 1.4.2" src="https://img.shields.io/badge/Layer-1.4.2-416CDA?style=flat">
+  <a href="https://github.com/kinrochen/Layer/releases"><img alt="Layer Releases" src="https://img.shields.io/badge/Layer-Releases-416CDA?style=flat"></a>
   <img alt="macOS 14+" src="https://img.shields.io/badge/macOS-14%2B-24334A?logo=apple&amp;logoColor=white">
   <img alt="Apple Silicon" src="https://img.shields.io/badge/Apple-Silicon-48688B">
   <img alt="Swift" src="https://img.shields.io/badge/Swift-native-F05138?logo=swift&amp;logoColor=white">
@@ -44,7 +44,7 @@
 
 适用于 **Apple 芯片 Mac**，需要 **macOS 14 或更高版本**，界面为简体中文。
 
-目前可以[从源码构建](#本地构建)。预编译安装包尚未发布，后续可在[官网](https://kinrochen.github.io/Layer/)或 [GitHub Releases](https://github.com/kinrochen/Layer/releases) 获取。
+在[官网](https://kinrochen.github.io/Layer/#get)获取最新正式版，或从 [GitHub Releases](https://github.com/kinrochen/Layer/releases) 查看版本说明、签名状态和校验文件。首次发布前可以[从源码构建](#本地构建)。
 
 打开 Layer 后，在菜单栏找到两片交叠的图标。单击可唤起或收起空间，右键可打开设置。默认不占用程序坞。
 
@@ -92,7 +92,7 @@
 git clone https://github.com/kinrochen/Layer.git
 cd Layer
 Scripts/package.sh release
-open dist/1.4.2/Layer.app
+open "dist/$(plutil -extract CFBundleShortVersionString raw Resources/Info.plist)/Layer.app"
 ```
 
 脚本读取 [Info.plist](Resources/Info.plist) 中的版本号，生成应用、ZIP 和校验文件。默认使用本机临时签名。面向其他 Mac 分发前，请使用 Developer ID 签名并完成 Apple 公证。
@@ -121,6 +121,8 @@ python3 -B PluginKit/layer_plugin.py check Plugins/NightTrain.layerplugin
 </details>
 
 ## 参与项目
+
+请按[贡献指南](CONTRIBUTING.md)记录每次功能改动。多个提交可以一起发布。维护者确认版本和提交后，按[发布流程](docs/发布流程.md)在 GitHub 审批构建、打标签和发布。
 
 欢迎提交 [Issue](https://github.com/kinrochen/Layer/issues) 或 Pull Request。反馈问题时，请附上 macOS 与 Layer 版本、复现步骤、预期和实际结果。提交界面改动时，附上使用示例资料的截图会更方便复查。
 

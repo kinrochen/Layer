@@ -1,0 +1,102 @@
+name: Layer macOS
+run-name: ${{ inputs.publish && '申请发布' || '仅试打包' }} Layer ${{ inputs.version }} · ${{ github.ref_name }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: '与 Resources/Info.plist 一致的版本号，例如 1.4.2'
+        required: true
+        type: string
+      publish:
+        description: '申请正式发布，须经 kinrochen 审批。留空只打包验证'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: layer-macos-${{ inputs.publish && 'release' || 'preview' }}
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    if: >-
+      github.repository == 'kinrochen/Layer' && github.ref == 'refs/heads/main' &&
+      github.actor == 'kinrochen' && github.triggering_actor == 'kinrochen'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check version and show the proposed changes
+        shell: bash
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          python3 Scripts/release-plan.py plan "$VERSION" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo >> "$GITHUB_STEP_SUMMARY"
+          echo '正式发布使用 release 环境的签名配置。未配置 Apple 凭据时将明确标注临时签名、未经公证。' >> "$GITHUB_STEP_SUMMARY"
+
+  preview:
+    needs: plan
+    if: ${{ !inputs.publish }}
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - run: Scripts/ci-package.sh
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: Layer-preview-${{ inputs.version }}
+          path: |
+            dist/${{ inputs.version }}/*.zip
+            dist/${{ inputs.version }}/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: 发布 v${{ inputs.version }} · ${{ github.sha }}
+    needs: plan
+    if: inputs.publish
+    environment: release
+    runs-on: macos-26
+    timeout-minutes: 60
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Build, sign and verify the approved revision
+        id: package
+        env:
+          MAC_CERTIFICATE_P12_BASE64: ${{ secrets.MAC_CERTIFICATE_P12_BASE64 }}
+          MAC_CERTIFICATE_PASSWORD: ${{ secrets.MAC_CERTIFICATE_PASSWORD }}
+          APPLE_API_KEY_P8_BASE64: ${{ secrets.APPLE_API_KEY_P8_BASE64 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+        run: Scripts/ci-package.sh
+      - name: Confirm approval and publish the verified archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          PUBLISH: ${{ inputs.publish }}
+          NOTARIZED: ${{ steps.package.outputs.notarized }}
+        run: Scripts/publish-release.sh
+
+  website:
+    needs: publish
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/pages.yml
+    with:
+      expected_tag: v${{ inputs.version }}
