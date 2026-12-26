@@ -8,3 +8,6 @@ dist/
 xcuserdata/
 __pycache__/
 *.pyc
+
+# Keep new documentation local. Existing published files stay in Git.
+/docs/

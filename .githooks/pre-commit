@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+
+# .gitignore does not cover edits to the docs already published with v1.4.2.
+if ! git diff --cached --quiet --no-renames -- docs/; then
+    echo 'docs/ 仅保留在本地。请先运行 git restore --staged -- docs/ 取消暂存，文件内容会保留。' >&2
+    exit 1
+fi
