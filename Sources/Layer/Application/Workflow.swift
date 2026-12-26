@@ -187,8 +187,36 @@ extension Workspace {
         setLinks((draft.cardIDs ?? []) + cards.map(\.id))
     }
     func viewLinks(_ id: UUID) {
-        guard let entry = state.entries[id], entry.deletedAt == nil, state.folder(entry.folderID) != nil else { return }
+        guard let links = LinkedTakeout(id, in: state) else { return }
         if page == .timeline { foundEntry = id }
+        // Seed candidates only on a fresh visit. When the tray closes, SwiftUI
+        // recreates the page and chosen contains exactly the remaining tray IDs.
+        chosen = links.rows.filter(\.isDefault).map(\.id)
         push(.linked(id))
+    }
+
+    /// Check the requested cards again without changing the visible folder,
+    /// preview sequence or canvas selection. Return any newly offline IDs.
+    func takeLinkedCards(_ links: LinkedTakeout, selection: Set<UUID>, checks: [UUID: Bool]) async -> Set<UUID> {
+        guard page == .linked(links.entryID), !selection.isEmpty else { return [] }
+        let source = paths
+        let changed = "关联资料已变化，未放入托盘。请核对后重试。"
+        guard let requested = links.confirmed(selection, checks: checks, in: state) else {
+            inform(changed, error: true)
+            return []
+        }
+        var fresh: [UUID: Bool] = [:]
+        for card in requested where card.kind.isAttachment {
+            guard !Task.isCancelled else { return [] }
+            fresh[card.id] = await LinkedTakeout.check(card, paths: source)
+        }
+        guard !Task.isCancelled, page == .linked(links.entryID), source == paths else { return [] }
+        guard let cards = links.confirmed(selection, checks: fresh, in: state) else {
+            let lost = selection.subtracting(links.available(fresh))
+            inform(lost.isEmpty ? changed : "所选中有 \(lost.count) 项已离线，未放入托盘。请核对后重试。", error: true)
+            return lost
+        }
+        makeChecklist(cards)
+        return []
     }
 }

@@ -651,6 +651,18 @@ extension AppDelegate {
         NSApp.appearance = NSAppearance(named: .darkAqua)
         try await shot("related-dark")
         NSApp.appearance = NSAppearance(named: .aqua)
+        guard let links = LinkedTakeout(entry.id, in: model.state) else { throw LayerError("续记关联不可用") }
+        let beforeTakeout = model.selection
+        let available = [photo.id: true, pdf.id: true]
+        let defaults = links.defaults(available)
+        try check(defaults == [photo.id, pdf.id] && Set(model.chosen) == defaults, "续记没有预选原工作夹的资料")
+        let offline = await model.takeLinkedCards(links, selection: defaults, checks: available)
+        try check(
+            offline.isEmpty && model.page == .checklist && model.inChecklist.map(\.id) == [photo.id, pdf.id]
+                && model.selection == beforeTakeout, "从续记放入托盘时丢失顺序或更改了画布选择")
+        model.back()
+        try check(model.page == .linked(entry.id) && model.position == originalView, "完成取用后没有回到原续记")
+        print("QA linked takeout, original order, canvas selection and return passed")
         model.workflowHover = photo.id
         try press()
         try check(model.previewID == photo.id, "续记关联无法按空格打开")
