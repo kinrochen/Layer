@@ -1,5 +1,6 @@
 #if DEBUG || LAYER_QA
 import AppKit
+import CoreImage
 import LayerCore
 import SwiftUI
 import UniformTypeIdentifiers
@@ -26,6 +27,24 @@ extension AppDelegate {
             }
             return nil
         }
+        func checkBlur(_ content: NSView?, strength: Double) throws {
+            guard let effect = frost(content), let surface = effect.superview as? WorkspaceGlass.Surface else {
+                throw LayerError("没有实时玻璃层")
+            }
+            let layer = surface.diffusion
+            try check(
+                effect.alphaValue == 1 && layer.frame == surface.bounds && layer.superlayer === surface.layer
+                    && layer.zPosition > (effect.layer?.zPosition ?? 0),
+                "模糊层没有覆盖玻璃")
+            if strength == 0 {
+                try check(layer.backgroundFilters?.isEmpty != false, "最弱档仍有额外模糊")
+            } else {
+                guard let blur = layer.backgroundFilters?.first as? CIFilter,
+                    let radius = blur.value(forKey: kCIInputRadiusKey) as? NSNumber
+                else { throw LayerError("没有启用高斯模糊") }
+                try check(blur.name == "CIGaussianBlur" && abs(radius.doubleValue - 96 * strength) < 0.01, "模糊半径错误")
+            }
+        }
         let imported = root.appendingPathComponent("自选图片.png")
         let renamed = root.appendingPathComponent("移动后的图片.png")
         try await settle()
@@ -47,15 +66,15 @@ extension AppDelegate {
         if stage == "backgrounds-reopen" {
             try check(model.preferences.backdrop == .custom && model.wallpaperPreview != nil && store.exists, "重启丢失")
             try check(!FileManager.default.fileExists(atPath: imported.path) && model.wallpaperImage == nil, "空闲时加载大图")
-            try check(model.preferences.glassBrightness == 0.68, "没有记住玻璃明暗")
+            try check(model.preferences.glassBlur == 0.68, "没有记住玻璃模糊强度")
             model.open(as: .board)
             try await settle()
             try check((model.wallpaperImage?.size.width ?? 0) > 320 && frost(board.contentView) == nil, "自定义大图未恢复")
             try await trayShot("28-custom-reopen", window: board, root: root)
             model.chooseBackdrop(.desktop)
             try await settle()
-            try check(
-                frost(board.contentView)?.alphaValue == 1 && model.wallpaperImage == nil, "切回桌面不正确")
+            try check(model.wallpaperImage == nil, "切回桌面未释放自定义背景")
+            try checkBlur(board.contentView, strength: 0.68)
             model.chooseBackdrop(.custom)
             try await settle()
             try check(model.wallpaperImage != nil && frost(board.contentView) == nil, "重新选择已保存背景失败")
@@ -64,7 +83,7 @@ extension AppDelegate {
                 !store.exists && model.wallpaperPreview == nil && model.preferences.backdrop == .ridge,
                 "没有移除自定义副本")
             try check(FileManager.default.fileExists(atPath: renamed.path), "移除时删除了原图")
-            print("QA backgrounds restored after source moved, brightness retained, reselect and removal passed")
+            print("QA backgrounds restored after source moved, blur strength retained, reselect and removal passed")
             return
         }
         var p = Preferences()
@@ -78,7 +97,17 @@ extension AppDelegate {
         serialized["backdrop"] = "石墨"
         model.defaults.set(try JSONSerialization.data(withJSONObject: serialized), forKey: Preferences.defaultsKey)
         try check(Preferences.load(model.defaults) == p, "旧版背景导致其余设置重置")
-        model.preferences = p
+        serialized["backdrop"] = StudioBackdrop.desktop.rawValue
+        serialized["desktopBrightness"] = 0.05
+        model.defaults.set(try JSONSerialization.data(withJSONObject: serialized), forKey: Preferences.defaultsKey)
+        p.backdrop = .desktop
+        let migrated = Preferences.load(model.defaults)
+        try check(migrated == p && migrated.glassBlur == 0.7, "旧版明暗设置影响玻璃模糊或其他偏好")
+        p.glassBlur = -0.1
+        try check(p.glassBlur == 0, "模糊强度低于下限")
+        p.glassBlur = 1.1
+        try check(p.glassBlur == 1, "模糊强度超过上限")
+        model.preferences = migrated
         try check(StudioBackdrop.allCases == [.ridge, .desktop, .custom], "背景列表错误")
         model.chooseBackdrop(.desktop)
         NSApp.appearance = NSAppearance(named: .aqua)
@@ -101,13 +130,11 @@ extension AppDelegate {
         // Measure our overlay independently from the live system material.
         let alpha = try inspectOverlayAlpha(model, size: content.bounds.size)
         try check(alpha < 0.025, "工作台中心存在额外遮挡 \(alpha)")
+        try checkBlur(content, strength: 0.7)
         for level in [0.0, 0.5, 1.0, 0.68] {
-            model.preferences.glassBrightness = level
+            model.preferences.glassBlur = level
             try await waitForTray(130)
-            let overlay = try inspectOverlayAlpha(model, size: content.bounds.size)
-            try check(
-                frost(content)?.alphaValue == 1 && abs(overlay - model.preferences.glassShade) < 0.025,
-                "调节明暗时玻璃不正确 \(level) \(overlay)")
+            try checkBlur(content, strength: level)
         }
         NSApp.appearance = NSAppearance(named: .darkAqua)
         showSettings(tab: 0)
@@ -119,9 +146,9 @@ extension AppDelegate {
         Motion.testSolid = false
         model.revision &+= 1
         try await settle()
-        try check(frost(content)?.alphaValue == 1, "关闭减少透明度后未恢复")
+        try checkBlur(content, strength: 0.68)
         print(
-            "QA backgrounds live glass \(Int(content.bounds.width))x\(Int(content.bounds.height)) \(type(of: effect)), center overlay alpha=\(alpha), brightness, legacy migration and solid fallback passed"
+            "QA backgrounds live glass \(Int(content.bounds.width))x\(Int(content.bounds.height)) \(type(of: effect)), center overlay alpha=\(alpha), adjustable blur, legacy migration and solid fallback passed"
         )
         let panel = NSOpenPanel()
         let cancel = Timer(timeInterval: 0.55, repeats: false) { _ in
@@ -223,18 +250,19 @@ extension AppDelegate {
         board.setFrame(bounds, display: true)
         background.order(.below, relativeTo: board.windowNumber)
         defer { background.orderOut(nil) }
-        for i in 0...2 {
-            if i == 1 { model.preferences.glassBrightness = 0.05 }
-            if i == 2 {
+        for i in 0...3 {
+            if i == 1 { model.preferences.glassBlur = 0 }
+            if i == 2 { model.preferences.glassBlur = 1 }
+            if i == 3 {
                 paper.setFrameOrigin(CGPoint(x: w - paper.frame.width - 30, y: 90))
-                model.preferences.glassBrightness = 1
             }
-            print("QA glass fixture level \(model.preferences.glassBrightness)")
+            print("QA glass fixture level \(model.preferences.glassBlur)")
             try await waitForTray(12000)
         }
     }
     private func inspectOverlayAlpha(_ model: Workspace, size: CGSize) throws -> CGFloat {
-        let renderer = ImageRenderer(content: StudioAtmosphere(model: model).desktopOverlay(size))
+        let renderer = ImageRenderer(
+            content: StudioAtmosphere(model: model).chromeShade(size.height).frame(width: size.width, height: size.height))
         renderer.isOpaque = false
         renderer.scale = 1
         guard let image = renderer.cgImage else { throw LayerError("无法检查工作台透明度") }

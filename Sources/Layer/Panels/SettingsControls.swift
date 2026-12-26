@@ -232,13 +232,14 @@ struct BackdropChoices: View {
                         .layerText(12, .regular, Ink.secondary).fixedSize(horizontal: false, vertical: true)
                 } else {
                     HStack(spacing: 10) {
-                        Text("玻璃明暗").layerText(14, .medium)
+                        Text("玻璃模糊强度").layerText(14, .medium).accessibilityHidden(true)
                         Spacer()
-                        Image(systemName: "sun.min").foregroundStyle(Ink.secondary).accessibilityHidden(true)
-                        Slider(value: $model.preferences.glassBrightness, in: 0...1)
-                            .frame(width: 292).accessibilityLabel("玻璃明暗")
-                            .help("向左调暗背景，向右调亮。桌面和后方窗口会保持模糊。")
-                        Image(systemName: "sun.max").foregroundStyle(Ink.secondary).accessibilityHidden(true)
+                        Text("弱").layerText(12, .medium, Ink.secondary).accessibilityHidden(true)
+                        Slider(value: $model.preferences.glassBlur, in: 0...1)
+                            .frame(width: 303).accessibilityLabel("玻璃模糊强度")
+                            .accessibilityValue(model.preferences.glassBlur.formatted(.percent))
+                            .help("向左减弱模糊，向右增强模糊。只影响桌面和后方窗口。")
+                        Text("强").layerText(12, .medium, Ink.secondary).accessibilityHidden(true)
                     }
                 }
             } else if choice == .custom && model.wallpaperPreview != nil {
@@ -312,8 +313,7 @@ struct BackdropChoices: View {
             // Tiny window over an illustrated desktop. Never read the user's screen.
             ZStack {
                 if let scene = Self.desktop {
-                    photo(scene).scaleEffect(1.28).blur(radius: solid ? 0 : 4)
-                        .overlay(Color.black.opacity(model.preferences.glassShade))
+                    photo(scene).scaleEffect(1.6)
                 } else {
                     Color(0x597793)
                 }
@@ -328,6 +328,7 @@ struct BackdropChoices: View {
                     .shadow(color: .black.opacity(0.23), radius: 3, y: 1)
                     .frame(width: 47, height: 27).offset(y: -8)
             }
+            .blur(radius: solid ? 0 : 0.5 + 5.5 * model.preferences.glassBlur, opaque: true)
         case .custom:
             if let scene = model.wallpaperPreview {
                 photo(scene)

@@ -70,21 +70,16 @@ struct StudioAtmosphere: View {
                 } else {
                     // Leave the middle of the actual window clear. Only the
                     // white chrome at the two ends needs a contrast scrim.
-                    WorkspaceGlass()
+                    WorkspaceGlass(strength: model.preferences.glassBlur)
                         .frame(width: geo.size.width, height: geo.size.height)
-                        .overlay { desktopOverlay(geo.size) }
+                        .overlay { chromeShade(geo.size.height) }
                 }
             } else {
                 artwork(geo.size)
             }
         }.allowsHitTesting(false).accessibilityHidden(true)
     }
-    func desktopOverlay(_ size: CGSize) -> some View {
-        Color.black.opacity(model.preferences.glassShade)
-            .frame(width: size.width, height: size.height)
-            .overlay { chromeShade(size.height) }
-    }
-    private func chromeShade(_ height: CGFloat) -> some View {
+    func chromeShade(_ height: CGFloat) -> some View {
         VStack(spacing: 0) {
             LinearGradient(
                 colors: [.black.opacity(0.64), .black.opacity(0.43), .clear],

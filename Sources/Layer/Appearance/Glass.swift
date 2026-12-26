@@ -1,4 +1,5 @@
 import AppKit
+import CoreImage.CIFilterBuiltins
 import SwiftUI
 
 /// Native Liquid Glass for floating controls. The older-system material and
@@ -51,10 +52,19 @@ extension View {
     }
 }
 
-/// Keep the compositor's glass at full opacity. Reducing the alpha of the
-/// material itself can expose sharp, legible content from windows behind it.
+/// Keep the native material at full strength even at the minimum setting.
+/// The filter samples that material before any workspace content is drawn.
 struct WorkspaceGlass: NSViewRepresentable {
-    func makeNSView(context: Context) -> NSView {
+    let strength: Double
+
+    final class Surface: NSView {
+        let diffusion = CALayer()
+        var strength = 0.0
+    }
+
+    func makeNSView(context: Context) -> Surface {
+        let surface = Surface()
+        surface.wantsLayer = true
         let view: NSView
         if #available(macOS 26.0, *) {
             let glass = NSGlassEffectView()
@@ -70,9 +80,31 @@ struct WorkspaceGlass: NSViewRepresentable {
             view = frost
         }
         view.identifier = NSUserInterfaceItemIdentifier("LayerDesktopFrost")
-        return view
+        view.frame = surface.bounds
+        view.autoresizingMask = [.width, .height]
+        surface.addSubview(view)
+        // AppKit may attach the material's backing layer after this one.
+        surface.diffusion.zPosition = 1
+        surface.diffusion.frame = surface.bounds
+        surface.diffusion.autoresizingMask = [.layerWidthSizable, .layerHeightSizable]
+        surface.diffusion.masksToBounds = true
+        surface.layer?.addSublayer(surface.diffusion)
+        return surface
     }
-    func updateNSView(_ view: NSView, context: Context) {}
+    func updateNSView(_ surface: Surface, context: Context) {
+        guard surface.strength != strength else { return }
+        surface.strength = strength
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        if strength > 0 {
+            let blur = CIFilter.gaussianBlur()
+            blur.radius = Float(96 * strength)
+            surface.diffusion.backgroundFilters = [blur]
+        } else {
+            surface.diffusion.backgroundFilters = nil
+        }
+        CATransaction.commit()
+    }
 }
 
 struct DesktopFrost: NSViewRepresentable {

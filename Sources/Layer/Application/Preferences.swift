@@ -84,11 +84,12 @@ struct Preferences: Codable, Equatable {
     var trayPosition: TrayPosition?
     var prefersTray: Bool { openTrayFirst ?? lastModeIsTray ?? false }
     var backdrop: StudioBackdrop?
-    private var desktopBrightness: Double?
-    var glassShade: Double { 0.36 * (1 - glassBrightness) }
-    var glassBrightness: Double {
-        get { min(1, max(0, desktopBrightness ?? 1)) }
-        set { desktopBrightness = (min(1, max(0, newValue)) * 100).rounded() / 100 }
+    // Older preferences only stored desktopBrightness. Start those users
+    // at the same blur strength as a fresh install.
+    private var desktopBlur: Double?
+    var glassBlur: Double {
+        get { min(1, max(0, desktopBlur ?? 0.7)) }
+        set { desktopBlur = (min(1, max(0, newValue)) * 100).rounded() / 100 }
     }
     var showDots: Bool?
     var imageText: Bool?
