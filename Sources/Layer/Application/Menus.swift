@@ -269,7 +269,7 @@ extension AppDelegate {
                 } else if page == .search {
                     menu.command("复制搜索结果", "c", enabled: model.canCopySearchResult) { model.copySearchResult() }
                 } else if page == .checklist {
-                    menu.command("复制", "c", enabled: !model.inChecklist.isEmpty) { model.copyTakeout() }
+                    menu.command("复制", "c", enabled: !model.takeoutItems().isEmpty) { model.copyTakeout() }
                     menu.command("全选", "a", enabled: !model.inChecklist.isEmpty) { model.selectTakeoutAll() }
                 } else if page == .timeline || page == .folders || page == .gallery {
                     menu.command("搜索…", "f") { model.beginSearch() }

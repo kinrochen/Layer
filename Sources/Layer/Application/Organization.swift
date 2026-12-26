@@ -300,7 +300,7 @@ extension Workspace {
     }
     func makeChecklist(_ cards: [Card]) {
         guard !cards.isEmpty else { return }
-        takeoutSelection = []
+        takeoutSelection = nil
         takeoutAnchor = nil
         chosen = cards.map(\.id)
         push(.checklist)

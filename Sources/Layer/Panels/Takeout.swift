@@ -54,26 +54,31 @@ struct ChecklistPage: View {
 
     @ViewBuilder private func section(_ label: String, cards: [Card]) -> some View {
         if let first = cards.first {
+            let count = model.takeoutSubset(cards).count
+            let enabled = cards.count > 1 && count > 0
+            let summary = model.takeoutSelection == nil ? "\(cards.count) 项" : "已选 \(count) / \(cards.count) 项"
             HStack(spacing: 5) {
                 Text(label)
-                Text("· \(cards.count)").monospacedDigit()
+                Text("· \(summary)").monospacedDigit()
                 Spacer()
-                if cards.count > 1 {
+                if enabled {
                     Image(systemName: "square.on.square").font(.system(size: 11, weight: .medium))
-                    Text("整组")
+                    Text(count == cards.count ? "整组" : "所选")
                 }
             }
             .layerText(12, .medium, Ink.secondary)
             .frame(height: 22).padding(.horizontal, 5)
             .overlay {
-                if cards.count > 1 {
+                if enabled {
                     PickUpArea(model: model, card: first, previewOnly: true, transfer: cards)
-                        .help("点按复制这一组，也可以整组拖出")
+                        .help("点按复制本组 \(count) 项，按住拖出")
                 }
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(label)，\(cards.count) 项")
-            .accessibilityAction(named: "复制这一组") { model.copyTakeout(cards) }
+            .accessibilityLabel("\(label)，\(summary)")
+            .accessibilityActions {
+                if enabled { Button("复制本组 \(count) 项") { model.copyTakeout(cards) } }
+            }
 
             ForEach(cards) { card in
                 TakeoutRow(model: model, card: card)
@@ -85,7 +90,7 @@ struct ChecklistPage: View {
 private struct TakeoutRow: View {
     @ObservedObject var model: Workspace
     let card: Card
-    private var marked: Bool { model.takeoutSelection.contains(card.id) }
+    private var marked: Bool { model.takeoutSelection?.contains(card.id) == true }
     private var missing: Bool { card.kind == .file && model.offline.contains(card.id) }
     private var label: String { card.kind.isAttachment ? card.filename : card.title }
 
@@ -105,7 +110,7 @@ private struct TakeoutRow: View {
             .overlay { PickUpArea(model: model, card: card, previewOnly: true, transfer: [card]) }
             .help("点按复制，按住拖出。⌘ 点选多项，⇧ 连选，空格预览。")
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("复制 \(label)")
+            .accessibilityLabel(marked ? "\(label)，复制所选 \(model.takeoutSelection?.count ?? 0) 项" : "复制 \(label)")
             .accessibilityAddTraits(marked ? [.isButton, .isSelected] : .isButton)
             .accessibilityAction { model.copyTakeout([card]) }
             .accessibilityAction(named: marked ? "取消选择" : "选择") {

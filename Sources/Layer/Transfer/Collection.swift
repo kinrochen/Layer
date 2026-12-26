@@ -339,11 +339,12 @@ extension Workspace {
             warn(error)
         }
     }
-    func copyChecklist(to board: NSPasteboard = .general) {
-        let values = inChecklist
+    func copyChecklist(to board: NSPasteboard? = nil) {
+        guard page == .checklist else { return }
+        let values = takeoutSubset(inChecklist)
         guard !values.isEmpty else { return }
         do {
-            try Exchange.copyString(TransferSelection(values).fullList, to: board)
+            try Exchange.copyString(TransferSelection(values).fullList, to: takeoutDestination(board))
             rememberTransfer(values[0].folderID)
             finishLesson()
             inform("已复制 \(values.count) 项清单")

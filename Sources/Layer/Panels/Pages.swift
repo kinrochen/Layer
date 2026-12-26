@@ -62,11 +62,13 @@ struct PageContent: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).layerText(17, .semibold).lineLimit(1)
                     if page == .checklist && !model.chosen.isEmpty {
-                        let count = model.takeoutSelection.count
                         if let message = model.notice, !message.error, message.action == nil {
                             Label(message.text, systemImage: "checkmark").layerText(12, .medium, Ink.accent).lineLimit(1)
                         } else {
-                            Text(count == 0 ? "点按复制，按住拖出" : "已选 \(count) 项 · 点按复制或拖出")
+                            let hint = model.takeoutSelection.map {
+                                $0.isEmpty ? "未选中 · 可点按单项复制" : "已选 \($0.count) 项 · 点按复制或拖出"
+                            }
+                            Text(hint ?? "点按复制，按住拖出")
                                 .layerText(12, .regular, Ink.secondary).lineLimit(1).minimumScaleFactor(0.88)
                         }
                     }

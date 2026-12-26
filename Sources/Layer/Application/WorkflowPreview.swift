@@ -45,7 +45,7 @@ extension Workspace {
         case .checklist:
             let group = TransferSelection(inChecklist)
             order = group.previewOrder
-            preferred = order.first(where: takeoutSelection.contains) ?? group.attachments.first?.id
+            preferred = order.first { takeoutSelection?.contains($0) == true } ?? group.attachments.first?.id
         case .organize:
             order = InboxSections(items, filter: inboxFilter)
                 .previewOrder(selection: organizingIDs, pointingAt: target)

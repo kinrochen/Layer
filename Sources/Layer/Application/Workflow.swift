@@ -84,13 +84,15 @@ extension Workspace {
         let ids = takeoutRows.map(\.id)
         guard page == .checklist, let end = ids.firstIndex(of: id) else { return }
         clearNotice()
+        var marks = takeoutSelection ?? []
         if flags.contains(.shift), let anchor = takeoutAnchor, let start = ids.firstIndex(of: anchor) {
             let range = Set(ids[min(start, end)...max(start, end)])
-            takeoutSelection = flags.contains(.command) ? takeoutSelection.union(range) : range
+            marks = flags.contains(.command) ? marks.union(range) : range
         } else {
-            if !takeoutSelection.insert(id).inserted { takeoutSelection.remove(id) }
+            if !marks.insert(id).inserted { marks.remove(id) }
             takeoutAnchor = id
         }
+        takeoutSelection = marks
     }
 
     func selectTakeoutAll() {
@@ -103,40 +105,45 @@ extension Workspace {
 
     func excludeTakeout(_ id: UUID) {
         guard page == .checklist else { return }
-        takeoutSelection.remove(id)
+        takeoutSelection?.remove(id)
         if takeoutAnchor == id { takeoutAnchor = nil }
         if workflowHover == id { workflowHover = nil }
         chosen.removeAll { $0 == id }
         clearNotice()
     }
 
-    /// A section title always picks up its section. A marked row carries
-    /// all marked rows; an unmarked row is always independent.
+    /// Apply the same selection to a section or the text checklist, preserving its order.
+    func takeoutSubset(_ cards: [Card]) -> [Card] {
+        guard let marks = takeoutSelection else { return cards }
+        return cards.filter { marks.contains($0.id) }
+    }
+
+    /// A marked row carries all marked rows; an unmarked row is an explicit single-item action.
     func takeoutItems(_ source: [Card]? = nil) -> [Card] {
         guard page == .checklist else { return [] }
         let rows = takeoutRows
         if let source {
             let ids = Set(source.map(\.id))
-            guard !ids.isEmpty, ids.isSubset(of: Set(rows.map(\.id))) else { return [] }
-            if ids.count > 1 || ids.isDisjoint(with: takeoutSelection) {
-                return rows.filter { ids.contains($0.id) }
-            }
+            guard let first = ids.first, ids.isSubset(of: Set(rows.map(\.id))) else { return [] }
+            if ids.count > 1 { return takeoutSubset(rows.filter { ids.contains($0.id) }) }
+            if takeoutSelection?.contains(first) != true { return rows.filter { $0.id == first } }
         }
-        let marked = rows.filter { takeoutSelection.contains($0.id) }
-        if !marked.isEmpty { return marked }
+        if takeoutSelection != nil { return takeoutSubset(rows) }
         if let hovered = rows.first(where: { $0.id == workflowHover }) { return [hovered] }
         return rows
+    }
+
+    func takeoutDestination(_ board: NSPasteboard?) -> NSPasteboard {
+        #if DEBUG || LAYER_QA
+        if let takeoutTestBoard { return board ?? takeoutTestBoard }
+        #endif
+        return board ?? .general
     }
 
     func copyTakeout(_ source: [Card]? = nil, to board: NSPasteboard? = nil) {
         let cards = takeoutItems(source)
         guard !cards.isEmpty else { return }
-        #if DEBUG || LAYER_QA
-        let destination = board ?? takeoutTestBoard ?? .general
-        #else
-        let destination = board ?? .general
-        #endif
-        deliverCopy(cards, to: destination)
+        deliverCopy(cards, to: takeoutDestination(board))
     }
 
     var canCopySearchResult: Bool {

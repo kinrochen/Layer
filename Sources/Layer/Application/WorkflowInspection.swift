@@ -248,7 +248,9 @@ extension AppDelegate {
         let paste = NSPasteboard.withUniqueName()
         func click(_ cards: [Card], flags: NSEvent.ModifierFlags = [], dragTypes: [NSPasteboard.PasteboardType] = []) throws
         {
-            guard let hit = handleFor(cards), let window = hit.window else { throw LayerError("托盘条目不可点击") }
+            guard let hit = handleFor(cards), let window = hit.window else {
+                throw LayerError("托盘条目不可点击 · \(cards.map(\.title).joined(separator: "、"))")
+            }
             var point = hit.convert(NSPoint(x: hit.bounds.midX, y: hit.bounds.midY), to: nil)
             let count = paste.changeCount
             var captured: [NSPasteboardItem] = []
@@ -326,12 +328,39 @@ extension AppDelegate {
             try check(paste.pasteboardItems?.count == 2, "多选复制")
             try await shot("selected")
             try click([quote], flags: .shift)
-            try check(model.takeoutSelection.contains(quote.id) && model.takeoutSelection.contains(photo.id), "连续选择")
+            try check(model.takeoutSelection?.contains(quote.id) == true && model.takeoutSelection?.contains(photo.id) == true, "连续选择")
             try press(0, "a", flags: .command)
             try click([quote], dragTypes: [.string, .URL, .fileURL, .fileURL])
             try press(8, "c", flags: .command)
             try check(paste.pasteboardItems?.count == cards.count && model.page == .checklist, "混合复制触发重复面板")
-            model.takeoutSelection = []
+            let partial = Set([quote.id, pdf.id])
+            for card in cards where !partial.contains(card.id) { try click([card], flags: .command) }
+            try press(36, "\r", flags: .command)
+            let expected = Portable.checklist(cards.filter { partial.contains($0.id) })
+            try check(paste.string(forType: .string) == expected, "清单包含未选资料或顺序改变")
+            // The text header had no hit view when only attachments were marked.
+            for _ in 0..<50 where !hasHandle(twoText) { try await waitForTray(20) }
+            try click(twoText, dragTypes: [.string])
+            try click(twoText)
+            try check(paste.string(forType: .string) == quote.body, "组标题带出了其他文字")
+            try click([photo, pdf], dragTypes: [.fileURL])
+            try click([photo, pdf])
+            try check(paste.string(forType: .fileURL) != nil && paste.pasteboardItems?.count == 1, "附件组多带未选资料")
+            try click([quote], flags: .command)
+            try click([pdf], flags: .command)
+            let untouched = paste.changeCount
+            for hovered in [quote.id, nil] {
+                model.workflowHover = hovered
+                try press(8, "c", flags: .command)
+                try press(36, "\r", flags: .command)
+            }
+            try await waitForTray(120)
+            try check(paste.changeCount == untouched, "取消全部勾选后改写了剪贴板")
+            try check(!hasHandle(twoText) && !hasHandle([photo, pdf]), "空选区仍可拖出整组")
+            try check(model.takeoutItems(twoText).isEmpty, "清零后过期的组标题仍可取用")
+            try click([quote])
+            try check(paste.string(forType: .string) == quote.body, "清零后不能单独点取")
+            model.takeoutSelection = nil
             model.clearNotice()
             print("QA takeout click text, section, image, file, multi-select, mixed copy and stable height passed")
         }
@@ -420,9 +449,11 @@ extension AppDelegate {
             try press()
             try check(model.previewID == image.id, "WebP 空格预览")
             try press()
+            model.chooseTakeout(image.id, flags: .command)
             model.excludeTakeout(image.id)
             try await waitForTray(200)
             try check(model.inChecklist.count == 1 && model.state.activeCard(image.id) != nil, "排除波及原件")
+            try check(model.takeoutItems().isEmpty && model.takeoutSubset(model.inChecklist).isEmpty, "排除唯一勾选项后误取其余资料")
             model.excludeTakeout(quote.id)
             try await shot("empty")
             try check(model.inChecklist.isEmpty && model.state.activeCard(quote.id) != nil, "排除最后一项")

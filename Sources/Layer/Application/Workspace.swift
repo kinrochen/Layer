@@ -176,7 +176,8 @@ final class Workspace: ObservableObject {
     @Published var formError: String?
     @Published var removal: Removal?
     @Published var chosen: [UUID] = []
-    @Published var takeoutSelection: Set<UUID> = []
+    // nil means the tray has not been marked yet. An empty set explicitly selects nothing.
+    @Published var takeoutSelection: Set<UUID>?
     var takeoutAnchor: UUID?
     #if DEBUG || LAYER_QA
     var takeoutTestBoard: NSPasteboard?
@@ -334,6 +335,13 @@ final class Workspace: ObservableObject {
         }
         items = state.onBoard(currentID)
         selection.formIntersection(Set(items.map(\.id)))
+        if pages.contains(.checklist), let marks = takeoutSelection {
+            let valid = marks.intersection(inChecklist.map(\.id))
+            if valid != marks {
+                takeoutSelection = valid
+                clearNotice()
+            }
+        }
         revision &+= 1
         if page == .search { query() }
         if surface != .hidden { checkOriginals() }
