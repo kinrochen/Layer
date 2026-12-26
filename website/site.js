@@ -70,7 +70,49 @@ updateLocation();
 window.addEventListener("scroll", updateLocation, { passive: true });
 window.addEventListener("resize", updateLocation);
 
-const viewer = document.querySelector("dialog");
+// Keep the movie off the initial page load. The normal link also works without JavaScript.
+const film = document.querySelector("#film");
+const watch = document.querySelector(".watch");
+const video = film.querySelector("video");
+if (film.showModal && video.canPlayType("video/mp4")) {
+  const errorMessage = film.querySelector(".film-error");
+  const wideSource = watch.getAttribute("href");
+  function playFilm(source) {
+    film.classList.toggle("portrait", source === watch.dataset.portrait);
+    errorMessage.hidden = true;
+    video.hidden = false;
+    if (video.error || video.getAttribute("src") !== source) video.src = source;
+    video.play().catch(() => { /* Keep native controls for browsers that require another gesture. */ });
+  }
+  video.addEventListener("error", () => {
+    if (!film.open) return;
+    if (video.getAttribute("src") === watch.dataset.portrait) {
+      playFilm(wideSource);
+    } else {
+      video.hidden = true;
+      errorMessage.hidden = false;
+    }
+  });
+  watch.setAttribute("aria-haspopup", "dialog");
+  watch.addEventListener("click", event => {
+    if (event.metaKey || event.shiftKey || event.ctrlKey || event.altKey) return;
+    event.preventDefault();
+    const tall = matchMedia("(max-width: 760px) and (orientation: portrait)").matches;
+    film.showModal();
+    playFilm(tall ? watch.dataset.portrait : wideSource);
+  });
+  film.querySelector("button").addEventListener("click", () => film.close());
+  film.addEventListener("click", event => {
+    if (event.target === film) film.close();
+  });
+  film.addEventListener("close", () => {
+    video.pause();
+    video.currentTime = 0;
+    watch.focus({ preventScroll: true });
+  });
+}
+
+const viewer = document.querySelector("#viewer");
 if (viewer.showModal) {
   const image = viewer.querySelector("img");
   for (const still of document.querySelectorAll(".still")) {
@@ -84,3 +126,95 @@ if (viewer.showModal) {
   }
   viewer.addEventListener("click", () => viewer.close());
 }
+
+(function setupShelf() {
+  const shelf = document.querySelector(".collection");
+  const toggle = shelf.querySelector(".shelf-toggle");
+  const reset = shelf.querySelector(".shelf-reset");
+  toggle.hidden = false;
+  shelf.querySelector("figcaption").hidden = false;
+  const tip = shelf.querySelector(".shelf-tip");
+  const help = tip.textContent;
+  const cards = [...shelf.querySelectorAll(":scope > .glass")];
+  const stack = cards.slice();
+  const positions = new Map();
+  const arrows = { ArrowLeft: [-6, 0], ArrowRight: [6, 0], ArrowUp: [0, -6], ArrowDown: [0, 6] };
+
+  function raise(card) {
+    if (stack.at(-1) === card) return;
+    stack.splice(stack.indexOf(card), 1);
+    stack.push(card);
+    stack.forEach((item, i) => { item.style.zIndex = i + 1; });
+    reset.hidden = false;
+  }
+  // Store offsets relative to the shelf so a resize preserves the arrangement.
+  function place(card, dx = 0, dy = 0) {
+    const w = shelf.clientWidth, h = shelf.clientHeight;
+    if (!w || !h) return;
+    const [x, y] = positions.get(card) || [0, 0];
+    const right = toggle.offsetLeft - card.offsetWidth - w * .025;
+    const left = Math.max(0, Math.min(right, card.offsetLeft + x * w + dx));
+    const top = Math.max(0, Math.min(h - card.offsetHeight, card.offsetTop + y * h + dy));
+    const tx = left - card.offsetLeft, ty = top - card.offsetTop;
+    card.style.translate = `${tx}px ${ty}px`;
+    positions.set(card, [tx / w, ty / h]);
+    reset.hidden = card.inert;
+  }
+  new ResizeObserver(() => positions.forEach((_, card) => place(card))).observe(shelf);
+
+  for (const card of cards) {
+    card.tabIndex = 0;
+    card.setAttribute("role", "button");
+    card.setAttribute("aria-description", "点按置顶，方向键移动");
+    card.addEventListener("click", () => raise(card));
+    card.addEventListener("keydown", event => {
+      const delta = arrows[event.key];
+      if (!delta && event.key !== " " && event.key !== "Enter") return;
+      event.preventDefault();
+      raise(card);
+      if (delta) place(card, ...delta);
+    });
+    let x, y;
+    card.addEventListener("pointerdown", event => {
+      if (!event.isPrimary || event.button !== 0) return;
+      x = event.clientX;
+      y = event.clientY;
+      card.setPointerCapture(event.pointerId);
+    });
+    card.addEventListener("pointermove", event => {
+      if (!event.isPrimary || !card.hasPointerCapture(event.pointerId) || card.inert) return;
+      const dx = event.clientX - x, dy = event.clientY - y;
+      if (!card.classList.contains("dragging")) {
+        if (Math.hypot(dx, dy) < 4) return;
+        if (event.pointerType === "touch" && Math.abs(dy) > Math.abs(dx)) {
+          card.releasePointerCapture(event.pointerId);
+          return;
+        }
+      }
+      card.classList.add("dragging");
+      raise(card);
+      place(card, dx, dy);
+      x = event.clientX;
+      y = event.clientY;
+    });
+    card.addEventListener("lostpointercapture", () => card.classList.remove("dragging"));
+  }
+  toggle.addEventListener("click", () => {
+    const closed = shelf.classList.toggle("is-closed");
+    toggle.setAttribute("aria-expanded", String(!closed));
+    toggle.setAttribute("aria-label", closed ? "展开桌上的物品" : "收起桌上的物品");
+    tip.textContent = closed ? "点右侧把手，展开边桌" : help;
+    for (const card of cards) card.inert = closed;
+    reset.hidden = closed || (!positions.size && cards.every((card, i) => card === stack[i]));
+  });
+  reset.addEventListener("click", () => {
+    positions.clear();
+    cards.forEach((card, i) => {
+      stack[i] = card;
+      card.style.translate = "";
+      card.style.zIndex = "";
+    });
+    reset.hidden = true;
+    toggle.focus({ preventScroll: true });
+  });
+})();
