@@ -44,7 +44,7 @@
 
 适用于 **Apple 芯片 Mac**，需要 **macOS 14 或更高版本**，界面为简体中文。
 
-在[官网](https://kinrochen.github.io/Layer/#get)获取最新正式版，或从 [GitHub Releases](https://github.com/kinrochen/Layer/releases) 查看版本说明、签名状态和校验文件。首次发布前可以[从源码构建](#本地构建)。
+[下载 Mac 版（DMG）](https://github.com/kinrochen/Layer/releases/latest/download/Layer-macOS.dmg)，双击打开 `Layer-macOS.dmg`，将 Layer 拖入「应用程序」。[官网](https://kinrochen.github.io/Layer/#get)会显示当前版本的公证状态，版本说明和校验文件见 [GitHub Releases](https://github.com/kinrochen/Layer/releases/latest)。
 
 打开 Layer 后，在菜单栏找到两片交叠的图标。单击可唤起或收起空间，右键可打开设置。默认不占用程序坞。
 
@@ -95,7 +95,7 @@ Scripts/package.sh release
 open "dist/$(plutil -extract CFBundleShortVersionString raw Resources/Info.plist)/Layer.app"
 ```
 
-脚本读取 [Info.plist](Resources/Info.plist) 中的版本号，生成应用、ZIP 和校验文件。默认使用本机临时签名。面向其他 Mac 分发前，请使用 Developer ID 签名并完成 Apple 公证。
+脚本读取 [Info.plist](Resources/Info.plist) 中的版本号，生成 Layer.app、DMG 安装包、应用和插件各自的 ZIP 及校验文件。默认使用本机临时签名。面向其他 Mac 分发前，请使用 Developer ID 签名并完成 Apple 公证。
 
 开发时也可以打开 [Layer.xcodeproj](Layer.xcodeproj)，选择 **Layer** 和 **My Mac**，按 <kbd>⌘ R</kbd> 运行。Debug 使用独立的开发资料库。
 

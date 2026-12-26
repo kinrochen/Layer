@@ -46,19 +46,23 @@ class ReleaseChecks(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         plan.plan(version)
 
-    def test_site_requires_uploaded_stable_mac_archive(self):
+    def test_site_requires_uploaded_stable_mac_dmg(self):
+        old_zip = dict(name="Layer-macOS.zip", state="uploaded", size=120)
+        dmg = dict(name="Layer-macOS.dmg", state="uploaded", size=140)
         release = dict(tag_name="v1.5.0", draft=False, prerelease=False,
-                       assets=[dict(name="Layer-macOS.zip", state="uploaded", size=120)])
+                       assets=[dmg])
         self.assertIsNone(site.download(None))
         for override in (dict(draft=True), dict(prerelease=True), dict(assets=[]),
                          dict(tag_name="v1.5.0-rc1"), dict(assets=[dict(name="other.zip")]),
-                         dict(assets=[dict(name="Layer-macOS.zip", state="new")]),
-                         dict(assets=[dict(name="Layer-macOS.zip", state="uploaded", size=0)])):
+                         dict(assets=[old_zip]), dict(assets=[old_zip, dict(dmg, state="new")]),
+                         dict(assets=[dict(dmg, size=0)])):
             self.assertIsNone(site.download({**release, **override}))
         result = site.download(release)
         self.assertEqual(result["version"], "1.5.0")
         self.assertFalse(result["notarized"])
-        self.assertTrue(result["downloadUrl"].endswith("/latest/download/Layer-macOS.zip"))
+        self.assertEqual(result["downloadUrl"],
+                         "https://github.com/kinrochen/Layer/releases/latest/download/Layer-macOS.dmg")
+        self.assertEqual(site.download(dict(release, assets=[old_zip, dmg])), result)
         self.assertTrue(site.download(dict(release, body="<!-- layer-notarized:true -->"))["notarized"])
 
     @unittest.skipUnless(os.uname().sysname == "Darwin", "uses macOS plutil")

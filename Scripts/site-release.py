@@ -8,7 +8,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 REPO = "kinrochen/Layer"
-ARCHIVE = "Layer-macOS.zip"
+INSTALLER = "Layer-macOS.dmg"
 
 
 def latest():
@@ -32,12 +32,12 @@ def download(release):
     tag = release["tag_name"]
     if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", tag):
         return None
-    if not any(a["name"] == ARCHIVE and a["state"] == "uploaded" and a["size"] > 0
+    if not any(a["name"] == INSTALLER and a["state"] == "uploaded" and a["size"] > 0
                for a in release["assets"]):
         return None
     return {
         "version": tag[1:],
-        "downloadUrl": f"https://github.com/{REPO}/releases/latest/download/{ARCHIVE}",
+        "downloadUrl": f"https://github.com/{REPO}/releases/latest/download/{INSTALLER}",
         "notarized": "<!-- layer-notarized:true -->" in (release.get("body") or ""),
     }
 
