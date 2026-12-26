@@ -123,6 +123,43 @@ extension AppDelegate {
             model.collapse(restoreFocus: false, immediately: true)
         }
         print("QA search focus passed 12 cycles, marked text, preview return, back, collapse and open result")
+        model.open(as: .board)
+        model.collect([.text("放映甲"), .text("放映乙"), .text("放映丙")])
+        for _ in 0..<160 where model.importing > 0 { try await waitForTray(20) }
+        guard model.items.count == 4, let canvas = model.canvas else { throw LayerError("画布搜索样例未就绪") }
+        let cards = model.items, ids = cards.map(\.id)
+        model.fitBoard()
+        canvas.sync()
+        let hidden = CanvasCardElement(ids[1], in: canvas)
+        try model.library.makeStack([ids[1], ids[3]], in: model.currentID, top: ids[3])
+        model.refresh()
+        canvas.sync()
+        model.select(ids[0])
+        model.step(1, extend: true)
+        guard model.selection == [ids[0], ids[2]], !hidden.isAccessibilityElement(),
+            !hidden.accessibilityPerformPress() else { throw LayerError("连选或读屏操作越过了可见范围") }
+        model.select(ids[3])
+        guard model.selection == [ids[1], ids[3]] else { throw LayerError("主动点叠顶未选中整叠") }
+        model.beginSearch()
+        model.search.word = cards[1].body
+        model.query()
+        try await waitForSearch()
+        model.openFocusedResult()
+        try await waitForTray(120)
+        canvas.sync()
+        let top = CanvasCardElement(ids[3], in: canvas)
+        guard model.selection == [ids[1]], model.selected.map(\.id) == [ids[1]], top.isAccessibilitySelected(),
+            top.accessibilityLabel()?.contains("已选 1 项") == true, canvas.accessibilitySelectedChildren()?.count == 1
+        else { throw LayerError("搜索叠内单项后选区或读屏范围不正确") }
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        model.deliverCopy(model.selected, to: pasteboard)
+        guard pasteboard.string(forType: .string) == cards[1].body else { throw LayerError("叠内复制带出了其他卡片") }
+        model.back()
+        try await waitForSearch()
+        guard model.page == .search, model.search.word == cards[1].body,
+            model.stacks.cover(ids[1]) == ids[3] else { throw LayerError("返回时丢失检索或改动了叠放") }
+        print("QA folded search selection, private copy, visible range, accessibility and return passed")
     }
 
     private func inspectBoardButtons(_ root: URL) async throws {

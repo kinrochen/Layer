@@ -250,7 +250,7 @@ final class CanvasView: NSView {
     }
     override func accessibilitySelectedChildren() -> [Any]? {
         guard let model = accessibleWorkspace else { return [] }
-        return model.selection.compactMap { id -> CanvasCardElement? in
+        return Set(model.selection.map(stacks.cover)).compactMap { id -> CanvasCardElement? in
             guard stacks.isVisible(id), model.mainTransitionID != id, screenRect(for: id) != nil else { return nil }
             return accessibleCard(id)
         }
@@ -382,7 +382,9 @@ final class CanvasView: NSView {
                 let lifted = dragged && selected.contains(card.id) && marquee == nil && !Motion.reduced
                 scene.paint(card.id, image, frame: p.rect, z: z, elevated: lifted)
             }
-            if selected.contains(card.id) { scene.mark(rect) }
+            if selected.contains(card.id) || (stacks.isFolded(card.id) && stacks.members(card.id).contains(where: selected.contains)) {
+                scene.mark(rect)
+            }
             if hover == card.id && !dragged && view.zoom > 0.48 {
                 let export = exportRect(rect, card: card)
                 let look = previewRect(rect, card: card)
@@ -510,8 +512,9 @@ final class CanvasView: NSView {
         guard let model else { return }
         let p = convert(event.locationInWindow, from: nil)
         if let c = hit(p) {
-            if !model.selection.contains(c.id) { model.select(c.id) }
-            model.host?.itemMenu(c, event: event, in: self)
+            if model.selectedMember(of: c.id) == nil { model.select(c.id) }
+            let target = model.selectedMember(of: c.id).flatMap { model.state.cards[$0] } ?? c
+            model.host?.itemMenu(target, event: event, in: self)
         } else {
             model.host?.boardMenu(event: event, in: self)
         }
@@ -536,7 +539,15 @@ final class CanvasView: NSView {
                 return
             }
             let multi = !event.modifierFlags.intersection([.command, .shift]).isEmpty
-            if !selected.contains(card.id) || multi {
+            let pickup = hover == card.id && view.zoom > 0.48 && exportRect(view.project(frame.rect), card: card).contains(loc)
+            let preview = event.clickCount >= 2
+                || (hover == card.id && view.zoom > 0.48
+                    && previewRect(view.project(frame.rect), card: card)?.contains(loc) == true)
+            if !multi, (pickup || preview), let member = model.selectedMember(of: card.id), let target = model.state.cards[member] {
+                if preview { model.look(member) } else { gesture = .export(target, event) }
+                return
+            }
+            if !selected.contains(card.id) || multi || (stacks.isFolded(card.id) && !stacks.members(card.id).allSatisfy(selected.contains)) {
                 model.select(card.id, flags: event.modifierFlags)
                 selected = model.selection
             }
@@ -546,15 +557,12 @@ final class CanvasView: NSView {
                 model.unstackSelection()
                 return
             }
-            if event.clickCount >= 2
-                || (hover == card.id && view.zoom > 0.48
-                    && previewRect(view.project(frame.rect), card: card)?.contains(loc) == true)
-            {
+            if preview {
                 model.look(card.id)
                 return
             }
             if multi && !selected.contains(card.id) { return }
-            if hover == card.id && view.zoom > 0.48 && exportRect(view.project(frame.rect), card: card).contains(loc) {
+            if pickup {
                 gesture = .export(card, event)
                 return
             }

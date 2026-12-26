@@ -287,8 +287,11 @@ extension Workspace {
             foundEntry = hit.id
             push(.timeline)
         } else if hit.category != .folder {
-            select(hit.id)
+            select(hit.id, single: true)
             reveal(hit.id)
+            if surface == .board, stacks.isFolded(hit.id), let card = state.cards[hit.id] {
+                inform("仅选中「\(card.title)」 · 所在叠共 \(stacks.members(hit.id).count) 项")
+            }
         }
     }
     func resumeSearch() {

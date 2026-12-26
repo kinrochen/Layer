@@ -428,7 +428,6 @@ final class Workspace: ObservableObject {
             ?? (restoring != nil
                 ? (saved.onBoard ? Surface.board : .tray) : (surface == .hidden ? openingSurface : surface))
         if next == .board {
-            selection = stacks.expanding(selection)
             if let screen = screen ?? host?.activeScreen ?? AppDelegate.pointerScreen { host?.positionBoard(on: screen) }
             ensureBoard()
         }
@@ -498,7 +497,6 @@ final class Workspace: ObservableObject {
             selected.first(where: { $0.kind == .image }) ?? items.first(where: { $0.kind == .image }) ?? activeCard
             ?? items.first
         if next == .board {
-            selection = stacks.expanding(selection)
             if let screen = host?.activeScreen ?? AppDelegate.pointerScreen { host?.positionBoard(on: screen) }
             ensureBoard()
         }
@@ -658,13 +656,20 @@ final class Workspace: ObservableObject {
         host?.focusPanel()
         host?.refreshChrome()
     }
-    func select(_ id: UUID, flags: NSEvent.ModifierFlags = [], dragging: Bool = false) {
+    // A cover can represent a single search hit or a selection made in the tray.
+    // Only an explicit selection of the cover should add its other members.
+    func selectedMember(of id: UUID) -> UUID? {
+        if selection.contains(id) { return id }
+        guard surface == .board, stacks.isFolded(id) else { return nil }
+        return stacks.members(id).first(where: selection.contains)
+    }
+    func select(_ id: UUID, flags: NSEvent.ModifierFlags = [], dragging: Bool = false, single: Bool = false) {
         guard items.contains(where: { $0.id == id }) else { return }
         if dragging && selection.contains(id) { return }
-        if surface == .board && stacks.isFolded(id) && !flags.contains(.shift) {
+        if !single && surface == .board && stacks.isFolded(id) && !flags.contains(.shift) {
             let members = Set(stacks.members(id))
             if flags.contains(.command) {
-                if selection.contains(id) { selection.subtract(members) } else { selection.formUnion(members) }
+                if selection.isDisjoint(with: members) { selection.formUnion(members) } else { selection.subtract(members) }
             } else {
                 selection = members
             }
@@ -675,10 +680,9 @@ final class Workspace: ObservableObject {
             return
         }
         if flags.contains(.shift), let root = anchor,
-            let start = items.firstIndex(where: { $0.id == root }), let end = items.firstIndex(where: { $0.id == id })
+            let ids = selectionRange(from: root, to: id)
         {
-            let ids = items[min(start, end)...max(start, end)].map(\.id)
-            if flags.contains(.command) { selection.formUnion(ids) } else { selection = Set(ids) }
+            if flags.contains(.command) { selection.formUnion(ids) } else { selection = ids }
         } else if flags.contains(.command) {
             if selection.contains(id) { selection.remove(id) } else { selection.insert(id) }
             anchor = id
@@ -686,10 +690,19 @@ final class Workspace: ObservableObject {
             selection = [id]
             anchor = id
         }
-        if surface == .board { selection = stacks.expanding(selection) }
         lastID = id
         if surface == .board && camera.zoom < 0.5 { reveal(id) }
         saveSoon()
+    }
+    private func selectionRange(from root: UUID, to id: UUID) -> Set<UUID>? {
+        let board = surface == .board
+        let list = board ? spread : items
+        let first = board ? stacks.cover(root) : root
+        let last = board ? stacks.cover(id) : id
+        guard let start = list.firstIndex(where: { $0.id == first }),
+            let end = list.firstIndex(where: { $0.id == last }) else { return nil }
+        let ids = Set(list[min(start, end)...max(start, end)].map(\.id))
+        return board ? stacks.expanding(ids) : ids
     }
     func step(_ change: Int, extend: Bool) {
         let list = surface == .board ? spread : items

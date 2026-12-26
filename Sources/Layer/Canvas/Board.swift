@@ -92,7 +92,10 @@ private struct StudioFooter: View {
                             let count = model.selection.isEmpty ? model.boardCount : "选中 \(model.selection.count) 项"
                             Text(count).font(.system(size: 13, weight: .semibold))
                             if !model.boardEmpty {
-                                Text("空格快速查看").font(.system(size: 12)).foregroundStyle(.white.opacity(0.72))
+                                let hint = model.selection.count == 1 && model.selectionInStack
+                                    ? "仅此项 · 所在叠共 \(model.selection.first.map { model.stacks.members($0).count } ?? 0) 项"
+                                    : "空格快速查看"
+                                Text(hint).font(.system(size: 12)).foregroundStyle(.white.opacity(0.72))
                             } else {
                                 Text(
                                     model.preferences.shortcut.enabled && !model.keyConflict
