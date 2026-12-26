@@ -91,12 +91,25 @@ extension AppDelegate {
 
 extension Workspace {
     func export(_ cards: [Card]) {
-        guard !cards.isEmpty, busyMessage == nil else { return }
-        host?.directory(message: "将导出 \(cards.count) 项资料的 Markdown、图片和缺失引用清单，包含已填写的来源和备注。\n\(Portable.omissions)", prompt: "导出到此处") {
-            [weak self] folder in
-            guard let self else { return }
-            let root = self.paths, name = self.current.name
-            self.output("正在导出…", at: folder) { try Portable.export(cards, title: name, paths: root, into: folder) }
+        guard !cards.isEmpty, busyMessage == nil, !enteringSheet, let host, !host.suspended else { return }
+        let root = paths, name = current.name
+        do {
+            let draft = try ExternalExport.Draft(cards, paths: root)
+            guard let choice = host.chooseExport(draft), busyMessage == nil else { return }
+            switch choice {
+            case .external(let preview):
+                let message = "对外导出 · \(preview.summary)\n将按预览新建「\(ExternalExport.folderName)」文件夹，重名时自动加序号。"
+                host.directory(message: message, prompt: "按预览导出") { [weak self] folder in
+                    self?.output("正在对外导出…", at: folder) { try Portable.export(preview, into: folder) }
+                }
+            case .personal:
+                let message = "个人留存 · \(cards.count) 项资料的 Markdown、图片和缺失引用清单。\n包含工作夹名、全部来源和备注。\n\(Portable.omissions)"
+                host.directory(message: message, prompt: "导出个人副本") { [weak self] folder in
+                    self?.output("正在导出…", at: folder) { try Portable.export(cards, title: name, paths: root, into: folder) }
+                }
+            }
+        } catch {
+            host.showProblem(error)
         }
     }
     func backup() {

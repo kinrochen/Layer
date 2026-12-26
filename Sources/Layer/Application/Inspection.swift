@@ -39,6 +39,7 @@ extension AppDelegate {
                 case "workflow": try await inspectWorkflow(root)
                 case "search-editing": try await inspectSearchEditing()
                 case "search-scope": try await inspectSearchScope()
+                case "export-preview": try inspectExportPreview()
                 case "shortcut": try inspectShortcutRecording()
                 case "intake": try await inspectIntake()
                 case "draft-undo": try inspectPendingDraft()

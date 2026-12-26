@@ -184,6 +184,33 @@ public enum Portable {
         try manager.moveItem(at: stage, to: final)
         return final
     }
+    static func exportImage(_ file: ImageFile, paths: LibraryPaths) throws -> Data {
+        guard file.isValid else { throw LayerError("找不到图片副本。") }
+        let data = try read(paths.url(file), limit: Limits.imageBytes)
+        guard data.count == file.byteCount, Media.checksum(data) == file.hash else { throw LayerError("图片副本校验失败。") }
+        return data
+    }
+    public static func export(_ preview: ExternalExport, into directory: URL) throws -> URL {
+        try writeDirectory(in: directory, name: ExternalExport.folderName) { staging in
+            let document = staging.appendingPathComponent(ExternalExport.documentName)
+            try Data().write(to: document, options: .withoutOverwriting)
+            let output = try FileHandle(forWritingTo: document)
+            defer { try? output.close() }
+            for item in preview.items {
+                try Task.checkCancellation()
+                try output.write(contentsOf: Data(item.markdown.utf8))
+                if let picture = item.picture {
+                    let url = staging.appendingPathComponent(picture.path)
+                    try FileManager.default.createDirectory(
+                        at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+                    let data = try picture.data()
+                    try Task.checkCancellation()
+                    try data.write(to: url, options: .withoutOverwriting)
+                }
+            }
+            try output.synchronize()
+        }
+    }
     public static func export(_ cards: [Card], title: String, paths: LibraryPaths, into directory: URL) throws -> URL {
         guard !cards.isEmpty else { throw LayerError("请先选择要导出的资料。") }
         return try writeDirectory(in: directory, name: safeName(title, fallback: "Layer") + " · 导出") { staging in
@@ -196,11 +223,10 @@ public enum Portable {
                 case .note, .quote: document += card.body
                 case .link: document += "<\(card.body)>"
                 case .image:
-                    guard let file = card.image, file.isValid else { throw LayerError("找不到图片副本。") }
+                    guard let file = card.image else { throw LayerError("找不到图片副本。") }
                     try FileManager.default.createDirectory(at: images, withIntermediateDirectories: true)
                     let filename = "\(idx + 1)-\(file.hash.prefix(12)).\(file.format)"
-                    let data = try read(paths.url(file), limit: Limits.imageBytes)
-                    guard Media.checksum(data) == file.hash else { throw LayerError("图片副本校验失败。") }
+                    let data = try exportImage(file, paths: paths)
                     try data.write(to: images.appendingPathComponent(filename))
                     document += "![\(card.filename.replacingOccurrences(of: "]", with: "\\]"))](Images/\(filename))"
                 case .file:
