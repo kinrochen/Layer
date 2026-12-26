@@ -95,6 +95,8 @@ extension AppDelegate {
         edges?.stop()
     }
     func wake() {
+        // Locking the desktop can swallow the release of a held shortcut.
+        if suspended { inboxShortcut?.resetPress() }
         suspended = false
         edges?.rebuild()
     }
@@ -111,21 +113,103 @@ extension AppDelegate {
         }
         edges?.rebuild()
     }
-    // Recording temporarily unregistered the previous shortcut. Keep its
-    // persisted value until the replacement actually works.
-    func finishShortcutRecording(_ candidate: Shortcut, register: (Shortcut) -> Bool) {
-        let previous = model.preferences.shortcut
-        defer { model.captureKey = false }
-        guard register(candidate) else {
-            model.keyConflict = !register(previous)
-            model.keyHint = model.keyConflict
-                ? "新旧快捷键都不可用。请从菜单栏打开并重新设置。"
-                : "组合键已被占用，仍可使用 \(previous.label)。"
+    func installShortcuts() {
+        shortcut = GlobalShortcut(.toggle)
+        inboxShortcut = GlobalShortcut(.inbox)
+        for action in ShortcutAction.allCases {
+            binding(for: action)?.onPress = { [weak self] in
+                self?.performShortcut(action) { try Exchange.read(.general) }
+            }
+            restoreShortcut(action)
+        }
+    }
+
+    private func binding(for action: ShortcutAction) -> GlobalShortcut? {
+        action == .toggle ? shortcut : inboxShortcut
+    }
+
+    private func setConflict(_ conflict: Bool, for action: ShortcutAction) {
+        switch action {
+        case .toggle: model.keyConflict = conflict
+        case .inbox: settingsNavigation.inboxKeyConflict = conflict
+        }
+    }
+
+    func restoreShortcut(_ action: ShortcutAction) {
+        let saved = model.preferences[keyPath: action.preference]
+        setConflict(!(binding(for: action)?.update(saved) ?? true), for: action)
+    }
+
+    func performShortcut(_ action: ShortcutAction, read: () throws -> [Incoming]) {
+        guard let model, !suspended, !model.enteringSheet else { return }
+        let saved = model.preferences[keyPath: action.preference]
+        guard saved.enabled else { return }
+        if model.captureKey {
+            // The other binding stays registered during recording. Carbon may
+            // deliver that combination here instead of to the local key monitor.
+            if settingsNavigation.recording != action, settings?.isKeyWindow == true {
+                finishShortcutRecording(saved)
+            }
             return
         }
-        model.keyConflict = false
+        switch action {
+        case .toggle:
+            if !model.keyConflict { model.toggle(screen: Self.pointerScreen) }
+        case .inbox:
+            if !settingsNavigation.inboxKeyConflict { pasteIntoInbox(read: read) }
+        }
+    }
+
+    func pasteIntoInbox(read: () throws -> [Incoming]) {
+        guard let model, !suspended, !model.enteringSheet, !model.captureKey, !model.outgoing else { return }
+        do {
+            let inputs = try read()
+            model.collectInboxPaste(inputs)
+        } catch {
+            model.inboxFeedback("未放入暂存区。\(error.localizedDescription)", error: true)
+        }
+    }
+
+    func beginShortcutRecording(_ action: ShortcutAction) {
+        cancelShortcutRecording()
+        var saved = model.preferences[keyPath: action.preference]
+        guard saved.enabled else { return }
+        saved.enabled = false
+        binding(for: action)?.update(saved)
+        settingsNavigation.recording = action
+        model.captureKey = true
+        model.keyHint = "按 Esc 取消录制。"
+    }
+
+    func cancelShortcutRecording() {
+        guard model.captureKey else { return }
+        model.captureKey = false
         model.keyHint = nil
-        model.preferences.shortcut = candidate
+        restoreShortcut(settingsNavigation.recording)
+    }
+
+    private func finishShortcutRecording(_ candidate: Shortcut) {
+        let key = binding(for: settingsNavigation.recording)
+        finishShortcutRecording(candidate) { key?.update($0) ?? false }
+    }
+
+    // Only persist a replacement after the system accepts it.
+    func finishShortcutRecording(_ candidate: Shortcut, register: (Shortcut) -> Bool) {
+        let action = settingsNavigation.recording
+        let other: ShortcutAction = action == .toggle ? .inbox : .toggle
+        let previous = model.preferences[keyPath: action.preference]
+        defer { model.captureKey = false }
+        let collision = candidate.conflicts(with: model.preferences[keyPath: other.preference])
+        guard !collision, register(candidate) else {
+            let restored = register(previous)
+            setConflict(!restored, for: action)
+            let reason = collision ? "组合键已用于「\(other.title)」。" : "组合键已被占用。"
+            model.keyHint = reason + (restored ? "仍可使用 \(previous.label)。" : "原快捷键也不可用，请重新设置。")
+            return
+        }
+        setConflict(false, for: action)
+        model.keyHint = nil
+        model.preferences[keyPath: action.preference] = candidate
     }
 
     private func handleKey(_ event: NSEvent) -> Bool {
@@ -135,12 +219,11 @@ extension AppDelegate {
         let esc = code == 53
         if esc, edges?.cancelHandlePress() == true { return true }
         if model.captureKey, NSApp.keyWindow == settings {
+            if event.isARepeat { return true }
             if esc {
-                model.captureKey = false
-                model.keyHint = nil
-                model.keyConflict = !(shortcut?.update(model.preferences.shortcut) ?? true)
+                cancelShortcutRecording()
             } else if let value = Shortcut(event: event) {
-                finishShortcutRecording(value) { shortcut?.update($0) ?? false }
+                finishShortcutRecording(value)
             } else {
                 model.keyHint = "请用 ⌥、⌃ 或 ⌘ 配合字母、数字或空格。"
             }

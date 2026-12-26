@@ -47,6 +47,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     private var requestedOrdinary = false
     let settingsNavigation = SettingsNavigation()
     var shortcut: GlobalShortcut?
+    var inboxShortcut: GlobalShortcut?
+    let inboxReceipt = InboxReceipt()
     var edges: EdgeController?
     var gestureMonitor: Any?
     var keyboardMonitor: Any?
@@ -135,13 +137,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             createWindows()
             if !interactiveTest {
                 makeMenus()
-                let key = GlobalShortcut()
-                key.onPress = { [weak self] in
-                    guard let self, !self.model.enteringSheet, !self.model.captureKey, !self.suspended else { return }
-                    self.model.toggle(screen: Self.pointerScreen)
-                }
-                shortcut = key
-                model.keyConflict = !key.update(model.preferences.shortcut)
+                installShortcuts()
                 edges = EdgeController(model: model)
                 edges?.rebuild()
                 model.quickNotice = { [weak self] message in self?.edges?.notice(message) }
@@ -163,6 +159,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
                 model.inform("已清理上次中断的临时文件，请重新添加未保存的资料。", error: true, seconds: 9)
             } else if model.keyConflict {
                 model.inform("快捷键已被占用，仍可从菜单栏打开", error: true, action: .shortcut, seconds: 7)
+            } else if settingsNavigation.inboxKeyConflict {
+                model.inform("暂存快捷键已被占用，可从菜单栏粘贴到暂存区", error: true, action: .shortcut, seconds: 7)
             }
         } catch {
             showProblem(error)
@@ -423,8 +421,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         guard let model else { return }
         let next = model.preferences
         // A recorded key has already been registered and checked before saving.
-        if old.shortcut != next.shortcut && !model.captureKey {
-            model.keyConflict = !(shortcut?.update(next.shortcut) ?? true)
+        if !model.captureKey {
+            // Reset releases the inbox key before restoring the default toggle.
+            for action in [ShortcutAction.inbox, .toggle] {
+                guard old[keyPath: action.preference] != next[keyPath: action.preference] else { continue }
+                if action == settingsNavigation.recording { model.keyHint = nil }
+                restoreShortcut(action)
+            }
         }
         if old.placement != next.placement || old.paused != next.paused || old.edgeOpening != next.edgeOpening
             || old.showHandle != next.showHandle || old.dwellSeconds != next.dwellSeconds
@@ -490,11 +493,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         }
         settings?.orderOut(nil)
         showingSettings = false
-        if model.captureKey {
-            model.captureKey = false
-            model.keyHint = nil
-            model.keyConflict = !(shortcut?.update(model.preferences.shortcut) ?? true)
-        }
+        cancelShortcutRecording()
+        inboxReceipt.hide()
         edges?.hideFeedback()
         restoreTrayContent()
         clearMenuContents()
@@ -515,10 +515,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         guard let window = notification.object as? NSWindow else { return }
         if window === settings {
             showingSettings = false
-            if model.captureKey {
-                model.captureKey = false
-                model.keyConflict = !(shortcut?.update(model.preferences.shortcut) ?? true)
-            }
+            cancelShortcutRecording()
             if model.surface != .hidden { (quickPanel ?? mainWindow)?.makeKeyAndOrderFront(nil) }
             if pendingEdgeLayout {
                 pendingEdgeLayout = false
@@ -530,6 +527,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     }
     func windowDidBecomeKey(_ notification: Notification) {
         if model?.surface == .board { status?.button?.toolTip = statusHint }
+    }
+    func windowDidResignKey(_ notification: Notification) {
+        if let window = notification.object as? NSWindow, window === settings { cancelShortcutRecording() }
     }
     func windowDidResize(_ notification: Notification) {
         if let w = notification.object as? NSWindow, w === quickPanel, w.inLiveResize { quickSize = w.frame.size }

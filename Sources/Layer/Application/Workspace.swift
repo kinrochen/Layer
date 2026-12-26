@@ -52,11 +52,16 @@ enum Removal {
 /// A drop has one address, even if a previous batch is still writing, the user
 /// changes folders, or a failed write needs to be retried later.
 struct ImportDestination {
+    enum Origin: Equatable {
+        case folder(UUID)
+        case inboxPaste
+    }
     let folderID: UUID
     let viewport: CGRect?
     let point: CGPoint?
     let sample: Folder?
-    let origin: UUID
+    let origin: Origin
+    var isInboxPaste: Bool { origin == .inboxPaste }
 }
 struct ImportReport {
     let destination: ImportDestination

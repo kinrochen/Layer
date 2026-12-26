@@ -106,6 +106,16 @@ extension AppDelegate {
         try await waitForTray()
         let draft = model.editor
         try await switchAway()
+        let originalKey = model.preferences.inboxShortcut
+        model.preferences.inboxShortcut.enabled = true
+        performShortcut(.inbox) { [.text("后台暂存，继续写作")] }
+        await model.importTask?.value
+        model.preferences.inboxShortcut = originalKey
+        try await waitForTray(120)
+        try check(partner.isActive && !NSApp.isActive && hit() == destination && boardInBackground
+            && model.page == .draft && model.editor == draft && model.currentID == folder
+            && model.state.list(Folder.inboxID).first?.body == "后台暂存，继续写作", "后台暂存抢占焦点或切换了工作夹")
+        print("QA inbox shortcut preserved partner focus, background board and draft passed")
         model.toggle(screen: screen)
         try await wait("快捷键未唤回空间") { NSApp.isActive && self.board.isKeyWindow }
         try check(previousApp?.processIdentifier == pid, "未记录刚刚离开的目标应用")

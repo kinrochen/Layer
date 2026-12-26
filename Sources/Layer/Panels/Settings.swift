@@ -9,6 +9,8 @@ import SwiftUI
 final class SettingsNavigation: ObservableObject {
     @Published var tab = 0
     @Published var presentation = 0
+    @Published var recording: ShortcutAction = .toggle
+    @Published var inboxKeyConflict = false
     private var fittedTab: Int?
 
     /// Anchor the title bar while switching sections. The view remains
@@ -117,7 +119,7 @@ struct SettingsPanel: View {
             .ignoresSafeArea()
             .foregroundStyle(Ink.primary).tint(Ink.accent)
             .onChange(of: tab) { _, v in
-                if v != 1 && model.captureKey { stopRecording() }
+                if v != 1 { model.host?.cancelShortcutRecording() }
                 if v == 2 { refresh() }
             }
             .onAppear { if tab == 2 { refresh() } }
@@ -140,11 +142,6 @@ struct SettingsPanel: View {
         cardCount = cards
         referenceCount = references
         libraryID = model.home.currentID
-    }
-    func stopRecording() {
-        model.captureKey = false
-        model.keyHint = nil
-        model.keyConflict = !(model.host?.shortcut?.update(model.preferences.shortcut) ?? true)
     }
     func group<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 10, content: content)
@@ -235,7 +232,7 @@ struct SettingsPanel: View {
                 Divider()
                 ReadingSettings(model: model)
             }
-            Label("资料保存在这台 Mac 上。只有主动粘贴时，Layer 才会读取剪贴板。", systemImage: "lock")
+            Label("资料保存在这台 Mac 上。只有主动粘贴或按下暂存快捷键时，Layer 才会读取剪贴板。", systemImage: "lock")
                 .layerText(12, .regular, Ink.secondary).padding(.horizontal, 6)
                 .fixedSize(horizontal: false, vertical: true)
         }.font(.system(size: 14))
@@ -255,6 +252,40 @@ struct SettingsPanel: View {
         if preferences.side == .top { return "把手位于菜单栏下方。关掉设置后，可直接拖动把手换边。" }
         if preferences.side == .bottom { return "把手会避开 Dock。关掉设置后，可直接拖动把手换边。" }
         return "拖动示意图，或关掉设置后直接拖动屏边把手。松手后自动贴到最近的可用边缘。"
+    }
+    @ViewBuilder private func shortcutRow(_ action: ShortcutAction) -> some View {
+        let binding = model.preferences[keyPath: action.preference]
+        let recording = model.captureKey && navigation.recording == action
+        let conflict = action == .toggle ? model.keyConflict : navigation.inboxKeyConflict
+        HStack(spacing: 16) {
+            Text(action.title).layerText(14, .medium)
+            Spacer()
+            Pill(recording ? "请按组合键…" : binding.combination, "keyboard", height: 32) {
+                if recording {
+                    model.host?.cancelShortcutRecording()
+                } else {
+                    model.host?.beginShortcutRecording(action)
+                }
+            }
+            .disabled(!binding.enabled)
+            .accessibilityLabel("修改「\(action.title)」快捷键，\(binding.combination)")
+            Toggle(action.title + "全局快捷键", isOn: Binding(
+                get: { model.preferences[keyPath: action.preference].enabled },
+                set: { enabled in
+                    model.host?.cancelShortcutRecording()
+                    model.preferences[keyPath: action.preference].enabled = enabled
+                })
+            ).labelsHidden().toggleStyle(.switch)
+        }
+        if navigation.recording == action, let hint = model.keyHint {
+            Text(hint).layerText(12, .medium, conflict ? Ink.warning : Ink.secondary)
+        } else if conflict {
+            Text("快捷键不可用，请换一个组合键。仍可使用菜单栏。").layerText(12, .medium, Ink.warning)
+        } else if action == .toggle {
+            caption("点按组合键可修改。空间在后台时，按快捷键或单击菜单栏图标可回到原处。")
+        } else {
+            caption("按下时读取一次剪贴板，直接放入暂存区。不会切换应用或工作夹。")
+        }
     }
     var edge: some View {
         VStack(alignment: .leading, spacing: 13) {
@@ -314,37 +345,15 @@ struct SettingsPanel: View {
                 caption("拖动托盘顶部或空白处可自由摆放，双击把手回到屏幕边缘。")
             }
             group {
-                HStack(spacing: 16) {
-                    Text("全局快捷键").layerText(14, .medium)
-                    Spacer()
-                    Pill(model.captureKey ? "请按组合键…" : model.preferences.shortcut.label, "keyboard", height: 32) {
-                        if model.captureKey {
-                            stopRecording()
-                        } else {
-                            var disabled = model.preferences.shortcut
-                            disabled.enabled = false
-                            model.host?.shortcut?.update(disabled)
-                            model.captureKey = true
-                            model.keyHint = "按 Esc 取消录制。"
-                        }
-                    }.disabled(!model.preferences.shortcut.enabled)
-                    Toggle("全局快捷键", isOn: $model.preferences.shortcut.enabled)
-                        .labelsHidden().toggleStyle(.switch)
-                        .onChange(of: model.preferences.shortcut.enabled) { _, enabled in
-                            if !enabled && model.captureKey { stopRecording() }
-                        }
-                }
-                if model.keyConflict || model.keyHint != nil {
-                    Text(model.keyHint ?? "快捷键不可用，请换一个组合键。菜单栏仍可打开。").layerText(
-                        12, .medium, model.keyConflict ? Ink.warning : Ink.secondary)
-                } else {
-                    caption("点按组合键可修改。也可单击菜单栏图标打开或收起。空间在后台时，两种方式都能回到原处。")
-                }
+                shortcutRow(.toggle)
+                Divider()
+                shortcutRow(.inbox)
             }
             HStack {
                 Spacer()
                 Pill("恢复默认值", style: .regular, height: 32) {
-                    stopRecording()
+                    model.host?.cancelShortcutRecording()
+                    model.keyHint = nil
                     var p = model.preferences
                     p.width = 360
                     p.position = 0.5
@@ -352,6 +361,7 @@ struct SettingsPanel: View {
                     p.side = Preferences.defaultSide
                     p.paused = false
                     p.shortcut = Shortcut()
+                    p.inboxShortcut = .inboxDefault
                     p.showHandle = true
                     p.edgeOpening = .dwell
                     p.dwellDelay = nil

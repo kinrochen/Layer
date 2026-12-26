@@ -168,6 +168,12 @@ extension AppDelegate {
             }
             if model.surface != .hidden { menu.command("收起", symbol: "chevron.right") { model.collapse() } }
             menu.command("在普通窗口中打开", symbol: "macwindow") { [weak self] in self?.showOrdinary() }
+            let paste = model.preferences.inboxShortcut
+            let hint = paste.enabled && !settingsNavigation.inboxKeyConflict ? "    " + paste.label : ""
+            menu.command(ShortcutAction.inbox.title + hint, symbol: "doc.on.clipboard", enabled: !model.captureKey) {
+                [weak self] in
+                self?.pasteIntoInbox { try Exchange.read(.general) }
+            }
             menu.command("打开暂存区", symbol: "tray.and.arrow.down") {
                 model.open(Folder.inboxID, screen: AppDelegate.pointerScreen)
             }
@@ -214,6 +220,9 @@ extension AppDelegate {
             menu.command("设置…", ",", symbol: "gearshape") { [weak self] in self?.showSettings() }
             menu.command("使用帮助…", symbol: "questionmark.circle") { [weak self] in self?.presentPage(.guide) }
             if model.keyConflict { menu.command("快捷键冲突，重新设置…") { [weak self] in self?.showSettings(tab: 1) } }
+            if settingsNavigation.inboxKeyConflict {
+                menu.command("暂存快捷键冲突，重新设置…") { [weak self] in self?.showSettings(tab: 1) }
+            }
             menu.split()
             menu.command("退出 Layer", "q") { NSApp.terminate(nil) }
             return

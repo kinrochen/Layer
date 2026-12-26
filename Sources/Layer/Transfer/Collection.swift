@@ -1,6 +1,12 @@
 import AppKit
 import LayerCore
 
+private extension ImportDestination {
+    // Keep the original command when a batch is queued or retried.
+    static let inboxPaste = ImportDestination(
+        folderID: Folder.inboxID, viewport: nil, point: nil, sample: nil, origin: .inboxPaste)
+}
+
 extension Workspace {
     @discardableResult
     func accept(_ board: NSPasteboard, at point: CGPoint? = nil) -> Bool {
@@ -20,9 +26,23 @@ extension Workspace {
         }
         let target = surface == .hidden && destination == nil ? Folder.inboxID : (destination ?? currentID)
         let route = ImportDestination(
-            folderID: target, viewport: sample == nil ? visibleRegion : nil, point: point, sample: sample, origin: currentID
+            folderID: target, viewport: sample == nil ? visibleRegion : nil, point: point, sample: sample,
+            origin: .folder(currentID)
         )
         enqueue(inputs, destination: route)
+    }
+
+    func collectInboxPaste(_ inputs: [Incoming]) {
+        guard !inputs.isEmpty, inputs.count <= Limits.count else {
+            inboxFeedback(inputs.isEmpty ? "剪贴板为空，未放入暂存区。" : "一次最多暂存 \(Limits.count) 项，本批未保存。", error: true)
+            return
+        }
+        enqueue(inputs, destination: .inboxPaste)
+    }
+
+    func inboxFeedback(_ text: String, error: Bool) {
+        guard let host, !host.suspended else { return }
+        host.inboxReceipt.show(text, error: error)
     }
 
     private func enqueue(_ inputs: [Incoming], destination: ImportDestination) {
@@ -36,8 +56,10 @@ extension Workspace {
         importID = operation
         importing = inputs.count
         importDone = 0
-        clearNotice()
-        host?.updateProgress()
+        if !destination.isInboxPaste {
+            clearNotice()
+            host?.updateProgress()
+        }
         let progress = Task { @MainActor [weak self] in
             do { try await Task.sleep(nanoseconds: 300_000_000) } catch { return }
             guard let self, self.importID == operation else { return }
@@ -62,7 +84,7 @@ extension Workspace {
                 if self.showImportProgress { self.showImportProgress = false }
                 self.importing = 0
                 self.importTask = nil
-                self.host?.updateProgress()
+                if !destination.isInboxPaste { self.host?.updateProgress() }
                 if !self.queuedBatches.isEmpty {
                     let next = self.queuedBatches.removeFirst()
                     self.enqueue(next.inputs, destination: next.destination)
@@ -84,22 +106,40 @@ extension Workspace {
                     }
                 }
                 self.commit(prep, destination: destination)
-            } catch { self.warn(error) }
+            } catch {
+                if destination.isInboxPaste {
+                    self.inboxFeedback("暂存失败 \(inputs.count) 项。\(error.localizedDescription)", error: true)
+                } else { self.warn(error) }
+            }
         }
     }
     private func commit(_ prep: Preparation, destination: ImportDestination, forced: Bool = false) {
         let target = destination.folderID, point = destination.point, sample = destination.sample
         let firstAddition = sample == nil && target == currentID && items.isEmpty && point == nil
         do {
+            let viewport = destination.isInboxPaste && target == currentID ? visibleRegion : destination.viewport
             let result = try library.insert(
-                prep, into: target, allowDuplicates: forced, viewport: destination.viewport, point: point,
+                prep, into: target, allowDuplicates: forced, viewport: viewport, point: point,
                 creating: sample, firstEntry: sample == nil ? nil : "试试只留一个入口")
             if !result.repaired.isEmpty {
                 clearVisualCaches()
             }
+            if destination.isInboxPaste {
+                // Keep the user's editor, search cursor, selection, camera and
+                // last-opened folder intact, including while Layer is inactive.
+                if result.needsReview { saveReport(ImportReport(destination: destination, batch: result)) }
+                if !result.added.isEmpty || !result.repaired.isEmpty {
+                    if currentID == target { items = state.onBoard(target) }
+                    revision &+= 1
+                    host?.edges?.update()
+                }
+                let repair = result.repaired.isEmpty ? "" : " · 已修复图片副本"
+                inboxFeedback("暂存区 · " + result.summary + storageDetail(result) + repair, error: !result.failures.isEmpty)
+                return
+            }
             if sample != nil {
                 dismissIntroduction()
-                if surface != .hidden, currentID == destination.origin { open(target, as: surface) }
+                if surface != .hidden, destination.origin == .folder(currentID) { open(target, as: surface) }
             }
             if sample == nil, target == currentID, surface == .tray, !result.added.isEmpty {
                 arrivals = (Set(result.added), ProcessInfo.processInfo.systemUptime)
@@ -119,19 +159,7 @@ extension Workspace {
                 try? library.savePosition(stored, in: target)
             }
             quickCard = hit.flatMap { state.cards[$0] }
-            // Only committed cards count. A duplicate, repair or failed decode
-            // has no new local copy, even when its input looked like an image.
-            var copies = 0, references = 0
-            for id in result.added {
-                switch state.cards[id]?.kind {
-                case .image: copies += 1
-                case .file: references += 1
-                default: break
-                }
-            }
-            var storage = ""
-            if copies > 0 { storage += " · \(copies) 份副本" }
-            if references > 0 { storage += " · \(references) 项仅引用" }
+            let storage = storageDetail(result)
             if result.needsReview {
                 saveReport(ImportReport(destination: destination, batch: result))
                 let single = result.added.isEmpty && result.failures.isEmpty && result.duplicates.count == 1
@@ -158,8 +186,28 @@ extension Workspace {
             }
         } catch {
             saveReport(ImportReport(destination: destination, batch: BatchResult(), pending: prep))
-            inform("未能保存。\(error.localizedDescription)", error: true, action: .report)
+            if destination.isInboxPaste {
+                let failed = prep.accepted.count + prep.failures.count
+                inboxFeedback("暂存区 · 已收 0 项，失败 \(failed) 项。可从菜单栏「投放详情」重试。", error: true)
+            } else {
+                inform("未能保存。\(error.localizedDescription)", error: true, action: .report)
+            }
         }
+    }
+    private func storageDetail(_ result: BatchResult) -> String {
+        // A duplicate, repair or failed decode has no new local copy.
+        var copies = 0, references = 0
+        for id in result.added {
+            switch state.cards[id]?.kind {
+            case .image: copies += 1
+            case .file: references += 1
+            default: break
+            }
+        }
+        var storage = ""
+        if copies > 0 { storage += " · \(copies) 份副本" }
+        if references > 0 { storage += " · \(references) 项仅引用" }
+        return storage
     }
     private func saveReport(_ value: ImportReport) {
         if let report { reportHistory.append(report) }

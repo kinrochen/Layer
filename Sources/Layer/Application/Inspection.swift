@@ -19,9 +19,7 @@ extension AppDelegate {
                 try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
                 if ProcessInfo.processInfo.environment["LAYER_QA_LIVE"] != nil {
                     makeMenus()
-                    shortcut = GlobalShortcut()
-                    shortcut?.onPress = { [weak workspace = model] in workspace?.toggle(screen: AppDelegate.pointerScreen) }
-                    model.keyConflict = !(shortcut?.update(model.preferences.shortcut) ?? true)
+                    installShortcuts()
                     edges = EdgeController(model: model)
                     edges?.rebuild()
                     model.quickNotice = { [weak controller = self.edges] msg in controller?.notice(msg) }
@@ -42,6 +40,7 @@ extension AppDelegate {
                 case "export-preview": try inspectExportPreview()
                 case "pdf-excerpt": try await inspectPDFExcerpt(root)
                 case "shortcut": try inspectShortcutRecording()
+                case "inbox-shortcut": try await inspectInboxShortcut()
                 case "intake": try await inspectIntake()
                 case "draft-undo": try inspectPendingDraft()
                 case "first-use": try await inspectFirstUse()

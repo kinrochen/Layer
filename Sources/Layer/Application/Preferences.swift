@@ -3,18 +3,46 @@ import Carbon.HIToolbox
 import LayerCore
 import SwiftUI
 
+enum ShortcutAction: UInt32, CaseIterable {
+    case toggle = 1, inbox = 2
+
+    var preference: WritableKeyPath<Preferences, Shortcut> {
+        switch self {
+        case .toggle: \.shortcut
+        case .inbox: \.inboxShortcut
+        }
+    }
+    var title: String {
+        switch self {
+        case .toggle: "呼出或收起 Layer"
+        case .inbox: "粘贴到暂存区"
+        }
+    }
+}
+
 struct Shortcut: Codable, Equatable {
     var code: UInt32 = 49
     var modifiers: UInt32 = UInt32(optionKey | shiftKey)
     var key = "空格"
     var enabled = true
-    var label: String {
+    static var inboxDefault: Shortcut {
+        var value = Shortcut()
+        value.code = UInt32(kVK_ANSI_V)
+        value.key = "V"
+        value.enabled = false
+        return value
+    }
+    func conflicts(with other: Shortcut) -> Bool {
+        enabled && other.enabled && code == other.code && modifiers == other.modifiers
+    }
+    var label: String { enabled ? combination : "已关闭" }
+    var combination: String {
         var s = ""
         if modifiers & UInt32(controlKey) != 0 { s += "⌃" }
         if modifiers & UInt32(optionKey) != 0 { s += "⌥" }
         if modifiers & UInt32(shiftKey) != 0 { s += "⇧" }
         if modifiers & UInt32(cmdKey) != 0 { s += "⌘" }
-        return enabled ? (s + key) : "已关闭"
+        return s + key
     }
     init() {}
     init?(event: NSEvent) {
@@ -73,6 +101,12 @@ struct Preferences: Codable, Equatable {
     var showHandle = true
     var paused = false
     var shortcut = Shortcut()
+    // Missing in older preferences. Never opt anyone into a clipboard shortcut on upgrade.
+    private var storedInboxShortcut: Shortcut?
+    var inboxShortcut: Shortcut {
+        get { storedInboxShortcut ?? .inboxDefault }
+        set { storedInboxShortcut = newValue }
+    }
     var textScale = 1.0
     var introSeen = false
     var taught = false
@@ -139,9 +173,14 @@ final class GlobalShortcut {
     private var handler: EventHandlerRef?
     private var reference: EventHotKeyRef?
     var onPress: (() -> Void)?
-    private let identifier = EventHotKeyID(signature: 0x4C595230, id: 1)
-    init() {
-        var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
+    private let identifier: EventHotKeyID
+    private var pressed = false
+    init(_ action: ShortcutAction = .toggle) {
+        identifier = EventHotKeyID(signature: 0x4C595230, id: action.rawValue)
+        let kinds = action == .inbox ? [kEventHotKeyPressed, kEventHotKeyReleased] : [kEventHotKeyPressed]
+        let events = kinds.map {
+            EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32($0))
+        }
         InstallEventHandler(
             GetApplicationEventTarget(),
             { _, event, ref in
@@ -154,20 +193,32 @@ final class GlobalShortcut {
                 guard ok == noErr, id.signature == target.identifier.signature, id.id == target.identifier.id else {
                     return OSStatus(eventNotHandledErr)
                 }
-                DispatchQueue.main.async { [weak target] in target?.onPress?() }
+                if target.identifier.id == ShortcutAction.toggle.rawValue {
+                    DispatchQueue.main.async { [weak target] in target?.onPress?() }
+                } else if GetEventKind(event) == UInt32(kEventHotKeyReleased) {
+                    target.pressed = false
+                } else if target.reference != nil && !target.pressed {
+                    target.pressed = true
+                    // Snapshot the pasteboard on this press, before another copy can replace it.
+                    target.onPress?()
+                }
                 return noErr
-            }, 1, &spec, Unmanaged.passUnretained(self).toOpaque(), &handler)
+            }, numericCast(events.count), events, Unmanaged.passUnretained(self).toOpaque(), &handler)
     }
+    func resetPress() { pressed = false }
     @discardableResult
     func update(_ shortcut: Shortcut) -> Bool {
+        pressed = false
         if let ref = reference {
             UnregisterEventHotKey(ref)
             reference = nil
         }
         guard shortcut.enabled else { return true }
         guard handler != nil else { return false }
+        // A shared registration could paste whenever another app's shortcut fires.
+        let options = identifier.id == ShortcutAction.inbox.rawValue ? UInt32(kEventHotKeyExclusive) : 0
         return RegisterEventHotKey(
-            shortcut.code, shortcut.modifiers, identifier, GetApplicationEventTarget(), 0, &reference) == noErr
+            shortcut.code, shortcut.modifiers, identifier, GetApplicationEventTarget(), options, &reference) == noErr
     }
     deinit {
         if let ref = reference { UnregisterEventHotKey(ref) }
