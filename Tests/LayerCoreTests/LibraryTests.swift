@@ -425,6 +425,71 @@ extension LibraryTests {
         XCTAssertEqual(store.state.cards[id]?.body, "实际摘录")
     }
 
+    func testUndoProtectsUnsavedFolderDraftAndHistory() throws {
+        let folder = try store.createFolder("不能漏掉的项目")
+        let operation = try XCTUnwrap(store.undoID)
+        var draft = Draft(id: folder, folderID: folder, purpose: .addEntry)
+        draft.body = "换个场地"
+        try store.saveDraft(draft)
+        XCTAssertThrowsError(try store.undo()) { error in
+            XCTAssertTrue(error.localizedDescription.contains("草稿"))
+        }
+        XCTAssertEqual(store.undoID, operation)
+        XCTAssertNil(store.redoName)
+        XCTAssertNotNil(store.state.folder(folder))
+        XCTAssertEqual(store.state.drafts[draft.key], draft)
+
+        let other = try add([.text("别的资料")]).added[0]
+        try store.removeCards([other], at: .distantPast)
+        try restart()
+        XCTAssertNil(store.state.cards[other])
+        XCTAssertEqual(store.state.drafts[draft.key], draft)
+        try store.submit(draft)
+        XCTAssertEqual(store.state.notes(folder).first?.body, draft.body)
+    }
+
+    func testUndoProtectsEditedAndLinkedDraftsButAllowsEmptyDrafts() throws {
+        let id = try add([.text("原文")]).added[0]
+        var edit = Draft(id: id, folderID: inbox, purpose: .editCard)
+        edit.comment = "未保存的想法"
+        try store.saveDraft(edit)
+        XCTAssertThrowsError(try store.undo())
+        try store.discardDraft(edit)
+        let folder = try store.createFolder("链接")
+        var draft = Draft(id: folder, folderID: folder, purpose: .addEntry)
+        draft.cardIDs = [id]
+        try store.saveDraft(draft)
+        XCTAssertThrowsError(try store.undo())
+        draft.cardIDs = []
+        draft.body = " \n"
+        try store.saveDraft(draft)
+        try store.undo()
+        XCTAssertNil(store.state.drafts[draft.key])
+        XCTAssertNil(store.state.folders[folder])
+        try store.redo()
+        XCTAssertNotNil(store.state.folder(folder))
+        XCTAssertNil(store.state.drafts[draft.key])
+    }
+
+    func testPurgeRemovesOnlyDraftsOwnedByPurgedItems() throws {
+        let legacyID = UUID()
+        var old = Draft(id: legacyID, folderID: legacyID, purpose: .addNote)
+        old.body = "旧版留下的无主草稿"
+        try store.saveDraft(old)
+        let folder = try store.createFolder("到期项目")
+        var local = Draft(id: folder, folderID: folder, purpose: .addNote)
+        local.body = "随项目清理"
+        try store.saveDraft(local)
+        let card = try add([.text("过期资料")], to: folder).added[0]
+        var edit = Draft(id: card, folderID: folder, purpose: .editCard)
+        edit.comment = "随卡片清理"
+        try store.saveDraft(edit)
+        try store.removeFolder(folder)
+        try store.emptyTrash()
+        try restart()
+        XCTAssertEqual(store.state.drafts, [old.key: old])
+    }
+
     func testLongFolderRenameOnRestoreAndExactEntry() throws {
         let full = String(repeating: "海", count: 100)
         let folder = try store.createFolder(full)

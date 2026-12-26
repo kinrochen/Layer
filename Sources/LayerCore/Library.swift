@@ -26,6 +26,20 @@ public struct StorageSummary: Equatable, Sendable {
     public init() {}
 }
 
+private extension Draft {
+    var hasContent: Bool {
+        cardIDs?.isEmpty == false || [title, body, comment, source].contains { !$0.stripped.isEmpty }
+    }
+    /// Trashed records still own their drafts until those records are permanently removed.
+    func hasOwner(in state: LibraryState) -> Bool {
+        switch purpose {
+        case .addEntry, .addNote: state.folders[folderID] != nil
+        case .editEntry: state.entries[id] != nil
+        case .editCard: state.cards[id] != nil
+        }
+    }
+}
+
 /// Serial writer owned by the app's main actor. Image decoding, search and backup use value snapshots instead.
 public final class Library {
     public let paths: LibraryPaths
@@ -91,15 +105,28 @@ public final class Library {
         edit.instances = edit.instances.map { e in
             Edit(key: e.key, before: e.before, after: state.pluginInstances[e.key])
         }
-        try change(edit.title, undoable: false) { $0 = edit.applying(to: $0, reverse: true) }
+        try applyHistory(edit, reverse: true)
         future.append(edit)
         past.removeLast()
     }
     public func redo() throws {
         guard let edit = future.last else { return }
-        try change(edit.title, undoable: false) { $0 = edit.applying(to: $0, reverse: false) }
+        try applyHistory(edit, reverse: false)
         past.append(edit)
         future.removeLast()
+    }
+    private func applyHistory(_ edit: Changes, reverse: Bool) throws {
+        try change(edit.title, undoable: false) { next in
+            next = edit.applying(to: next, reverse: reverse)
+            // Drafts saved after the original operation aren't necessarily in its delta.
+            for draft in next.drafts.values where !draft.hasOwner(in: next) && draft.hasOwner(in: state) {
+                if draft.hasContent {
+                    let name = state.folders[draft.folderID]?.name ?? "原工作夹"
+                    throw LayerError("「\(name)」中仍有未提交的草稿。请先另存内容并丢弃草稿，再试一次。")
+                }
+                next.drafts[draft.key] = nil
+            }
+        }
     }
 
     /// Commit one undo group only after all accepted image bytes are readable in the private vault.
@@ -557,11 +584,7 @@ public extension Library {
             let retainedInstances = Set(next.pluginPlacements.values.map(\.instanceID))
             next.pluginInstances = next.pluginInstances.filter { retainedInstances.contains($0.key) }
             next.drafts = next.drafts.filter { _, draft in
-                switch draft.purpose {
-                case .addEntry, .addNote: next.folders[draft.folderID] != nil
-                case .editEntry: next.entries[draft.id] != nil
-                case .editCard: next.cards[draft.id] != nil
-                }
+                draft.hasOwner(in: next) || !draft.hasOwner(in: state)
             }
         }
         past.removeAll()
