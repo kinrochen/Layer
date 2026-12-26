@@ -1,0 +1,17 @@
+#!/bin/sh
+set -eu
+
+# Git runs this hook before removing template comments and blank lines.
+subject=$(git stripspace --strip-comments < "$1" | sed -n '1p')
+case "$subject" in
+    "Merge "?*|'Revert "'?*'"'|'Reapply "'?*'"'|"Squashed commit of the following:"|\
+    "fixup! "?*|"squash! "?*|"amend! "?*) exit 0 ;;
+esac
+
+pattern='^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([^()[:space:]]+\))?!?: [^[:space:]]'
+if ! printf '%s\n' "$subject" | grep -Eq "$pattern"; then
+    echo '请按「类型(范围): 改动摘要」填写提交标题，范围可省略。' >&2
+    echo '示例  fix(tray): 恢复上次打开的工作夹' >&2
+    echo '可用类型和正文示例见 CONTRIBUTING.md。' >&2
+    exit 1
+fi
