@@ -8,15 +8,12 @@ echo "$base"
 app="$base/Layer.app"
 case "${1:-}" in
     template) ;;
-    ""|night-train)
-        train="$app/Contents/Resources/NightTrain.layerplugin"
-        mkdir -p "$train"
+    ""|night-train|teleprompter)
+        source Scripts/bundled-plugins.sh
+        copy_bundled_plugins "$app/Contents/Resources"
         cp Resources/LayerPluginGuide.md "$app/Contents/Resources/"
-        for part in manifest.json view.html style.css main.js; do
-            cp "Plugins/NightTrain.layerplugin/$part" "$train/"
-        done
         ;;
-    *) echo "Use Scripts/inspect-plugins.sh [night-train|template]" >&2; exit 2 ;;
+    *) echo "Use Scripts/inspect-plugins.sh [night-train|teleprompter|template]" >&2; exit 2 ;;
 esac
 bin=".build/debug/Layer"
 if [[ ! -x "$bin" ]] || [[ -n "$(find Sources -name '*.swift' -newer "$bin" -print -quit)" ]]; then
@@ -39,13 +36,14 @@ codesign -f -s - --options runtime --entitlements Resources/Layer.entitlements "
 codesign --verify --deep --strict "$app"
 export NSUnbufferedIO=YES
 export LAYER_QA_TOKEN="$(uuidgen)"
+export LAYER_QA_PLUGIN="${1:-night-train}"
 LAYER_QA_ROOT=container LAYER_QA_WORKLOAD=plugins "$app/Contents/MacOS/Layer" 2>&1 | tee "$base/output.log"
 grep -q '^QA plugins passed' "$base/output.log"
 grep -q '^QA finished' "$base/output.log"
 root="$(sed -n 's/^QA results //p' "$base/output.log" | head -1)"
 [[ "$root" = "$HOME/Library/Containers/$identifier/Data/tmp/Layer-Tests-$LAYER_QA_TOKEN" ]]
 cp "$root"/plugin-*.png "$base/"
-if [[ -n "${train:-}" ]]; then
+if [[ "$LAYER_QA_PLUGIN" = night-train ]]; then
     cmp "$root/plugin-clipboard.md" Resources/LayerPluginGuide.md
     cp "$root/plugin-clipboard.md" "$base/"
 fi

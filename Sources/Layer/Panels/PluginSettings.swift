@@ -35,8 +35,8 @@ struct PluginMenuItems: View {
         ForEach(model.pluginList.filter(\.enabled)) { tool in
             Button(tool.manifest.name) { model.addPlugin(tool.id) }
         }
-        if let url = model.availableTrain {
-            Button("安装夜班列车…") { model.reviewPlugin(url, bundled: true, add: true) }
+        ForEach(model.availablePlugins) { tool in
+            Button(tool.installTitle) { model.reviewPlugin(tool.url, bundled: true, add: true) }
         }
         Divider()
         Button("插件库…") { model.host?.showSettings(tab: 3) }
@@ -90,15 +90,15 @@ struct PluginSettings: View {
                     }
                 Pill("安装本地插件…", "plus", style: .accent, height: 32) { model.installLocalPlugin() }
             }.padding(.horizontal, 4)
-            if let url = model.availableTrain {
+            ForEach(model.availablePlugins) { tool in
                 HStack(spacing: 13) {
-                    icon("tram.fill")
+                    icon(tool.symbol)
                     VStack(alignment: .leading, spacing: 5) {
-                        Text("夜班列车").layerText(14, .semibold)
-                        Text("选一条线路，专注一程，到站收下车票。").layerText(12, .regular, Ink.secondary)
+                        Text(tool.name).layerText(14, .semibold)
+                        Text(tool.summary).layerText(12, .regular, Ink.secondary)
                     }
                     Spacer()
-                    Pill("安装", height: 30) { model.reviewPlugin(url, bundled: true) }
+                    Pill("安装", height: 30) { model.reviewPlugin(tool.url, bundled: true) }
                 }.padding(16).paper(radius: 18)
             }
             ForEach(model.pluginList) { tool in row(tool) }
@@ -124,7 +124,7 @@ struct PluginSettings: View {
         let places = model.places(for: tool.id)
         return VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 12) {
-                icon(tool.id == Workspace.trainID ? "tram.fill" : "puzzlepiece.extension").overlay {
+                icon(BundledPlugin.symbol(for: tool.id)).overlay {
                     if tool.enabled && approved && model.surface == .board && model.page == nil {
                         PluginDragHandle(id: tool.id).help("拖到工作台指定位置")
                     }

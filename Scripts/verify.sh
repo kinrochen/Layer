@@ -3,6 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 source Scripts/release-settings.sh
+source Scripts/bundled-plugins.sh
 mkdir -p .work
 python3 Scripts/check-contrast.py
 base="$(mktemp -d "$PWD/.work/Verify.XXXXXXXX")"
@@ -53,13 +54,16 @@ with open(sys.argv[1]) as a, open(sys.argv[2]) as b:
     if json.load(a) != json.load(b):
         sys.exit("Unexpected entitlements")
 PY
-    for asset in Layer.icns Guide.pdf Tide.png Ridge.png LayerPluginGuide.md; do cmp "$app/Contents/Resources/$asset" "Resources/$asset"; done
-    test "$(find "$app/Contents/Resources" -mindepth 1 -maxdepth 1 | wc -l | tr -d ' ')" = 6
+    assets=(Layer.icns Guide.pdf Tide.png Ridge.png LayerPluginGuide.md)
+    for asset in "${assets[@]}"; do cmp "$app/Contents/Resources/$asset" "Resources/$asset"; done
+    test "$(find "$app/Contents/Resources" -mindepth 1 -maxdepth 1 | wc -l | tr -d ' ')" = "$((${#assets[@]} + ${#bundled_plugins[@]}))"
     test ! -e "$app/Contents/Resources/AspectRatio.layerplugin"
-    plugin="$app/Contents/Resources/NightTrain.layerplugin"
-    test "$(find "$plugin" -mindepth 1 -maxdepth 1 | wc -l | tr -d ' ')" = 4
-    for part in manifest.json view.html style.css main.js; do
-        cmp "$plugin/$part" "Plugins/NightTrain.layerplugin/$part"
+    for name in "${bundled_plugins[@]}"; do
+        plugin="$app/Contents/Resources/$name.layerplugin"
+        test "$(find "$plugin" -mindepth 1 -maxdepth 1 | wc -l | tr -d ' ')" = 4
+        for part in manifest.json view.html style.css main.js; do
+            cmp "$plugin/$part" "Plugins/$name.layerplugin/$part"
+        done
     done
 done
 diff -r "$release_dir/Layer.app" "$base/Layer.app"
@@ -95,7 +99,8 @@ for value in ("继续上次", "点按复制，按住拖出", "打开多选托盘
               "托盘回到屏边", "记住上次手动切换的模式。临时取用资料不会影响下次打开。",
               "项资料仅引用原件。请在 Finder 里另存这些文件。", "GlassRow",
               "FrostedPanel", "WindowBackdrop", "SettingsNavigation", "WebPageExcerpt",
-              "boardInBackground", "recallBoard", "studio.chen.night-train", "安装夜班列车…", "复制开发规范", "PluginRuntime", "PluginAccess.json", "cn.chenstudio.Layer.offline.v1",
+              "boardInBackground", "recallBoard", "studio.chen.night-train", "studio.chen.teleprompter",
+              "复制开发规范", "PluginRuntime", "PluginAccess.json", "cn.chenstudio.Layer.offline.v1",
               "LayerDesktopFrost", "WorkspaceBackground.png", "移除自定义图片", "EdgeHandleDrag",
               "EdgePositionEditor", "EdgeMapInput", "按住拖到任意位置，松开自动贴到最近的屏边。右键可调整唤起设置。", "把手位置与唤起…", "单击打开或收起，右键或按住 Control 点按查看菜单"):
     if not any(value.encode(encoding) in executable for encoding in ("utf-8", "utf-16le")):

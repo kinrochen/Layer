@@ -1,6 +1,33 @@
 import AppKit
 import LayerCore
 
+/// Only offer tools explicitly shipped with this build. Installation still reviews the package.
+struct BundledPlugin: Identifiable {
+    let id, name, symbol, summary: String
+    let url: URL
+    var installTitle: String { "安装\(name)…" }
+
+    static let all: [BundledPlugin] = [
+        BundledPlugin("NightTrain", id: "studio.chen.night-train", name: "夜班列车",
+                      symbol: "tram.fill", summary: "选一条线路，专注一程，到站收下车票。"),
+        BundledPlugin("Teleprompter", id: "studio.chen.teleprompter", name: "提词器",
+                      symbol: "text.viewfinder", summary: "粘贴口播稿，调整字号和滚动速度，按段重读。"),
+    ].compactMap { $0 }
+
+    private init?(_ resource: String, id: String, name: String, symbol: String, summary: String) {
+        guard let url = Bundle.main.url(forResource: resource, withExtension: "layerplugin") else { return nil }
+        self.id = id
+        self.name = name
+        self.symbol = symbol
+        self.summary = summary
+        self.url = url
+    }
+
+    static func symbol(for id: String) -> String {
+        all.first { $0.id == id }?.symbol ?? "puzzlepiece.extension"
+    }
+}
+
 extension Workspace {
     private var pluginUpgradeNote: String {
         "首次添加插件会升级当前资料库，Layer 1.3 及更早版本将无法打开它。建议先在「设置 → 存储与备份」中备份。"
@@ -13,10 +40,8 @@ extension Workspace {
     var pluginList: [InstalledPlugin] {
         installedPlugins.values.sorted { $0.manifest.name.localizedStandardCompare($1.manifest.name) == .orderedAscending }
     }
-    static let trainID = "studio.chen.night-train"
-    var bundledTool: URL? { Bundle.main.url(forResource: "NightTrain", withExtension: "layerplugin") }
-    var availableTrain: URL? {
-        installedPlugins[Self.trainID] == nil ? bundledTool : nil
+    var availablePlugins: [BundledPlugin] {
+        BundledPlugin.all.filter { installedPlugins[$0.id] == nil }
     }
     func pluginTitle(_ p: PluginPlacement) -> String {
         guard let instance = state.pluginInstances[p.instanceID] else { return "插件" }
@@ -117,11 +142,13 @@ extension Workspace {
     }
     func populatePlugins(_ menu: NSMenu, point: CGPoint? = nil) {
         for plugin in pluginList where plugin.enabled {
-            menu.command(plugin.manifest.name, symbol: "puzzlepiece.extension") { [weak self] in self?.addPlugin(plugin.id, point: point) }
+            menu.command(plugin.manifest.name, symbol: BundledPlugin.symbol(for: plugin.id)) { [weak self] in
+                self?.addPlugin(plugin.id, point: point)
+            }
         }
-        if let tool = availableTrain {
-            menu.command("安装夜班列车…", symbol: "tram.fill") { [weak self] in
-                self?.reviewPlugin(tool, bundled: true, add: true, point: point)
+        for tool in availablePlugins {
+            menu.command(tool.installTitle, symbol: tool.symbol) { [weak self] in
+                self?.reviewPlugin(tool.url, bundled: true, add: true, point: point)
             }
         }
         if !menu.items.isEmpty { menu.split() }

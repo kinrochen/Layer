@@ -1,0 +1,38 @@
+<section id="prompter" aria-label="口播提词器">
+  <header>
+    <strong id="position">口播稿</strong>
+    <span id="status" role="status"></span>
+    <button type="button" id="edit" hidden="hidden">编辑稿件</button>
+  </header>
+  <div id="editor">
+    <textarea id="script" aria-label="口播稿，每行一段" placeholder="在这里粘贴或输入口播稿。&#10;&#10;每次换行分为一段，说错时可以单独重读。"></textarea>
+    <div class="row">
+      <span id="count"></span>
+      <button type="button" id="sample">试用示例</button>
+      <button type="button" class="primary" id="read">进入提词</button>
+    </div>
+  </div>
+  <div id="reader" hidden="hidden">
+    <button type="button" id="stage" aria-label="播放或暂停，快捷键为空格" aria-keyshortcuts="Space">
+      <span id="tape"></span>
+      <span class="guide" aria-hidden="true"></span>
+      <span class="track" aria-hidden="true"><span id="progress"></span></span>
+    </button>
+    <div class="prefs">
+      <label for="speed">速度<input type="range" id="speed" min="5" max="20" step="1" /><output id="rate" for="speed"></output></label>
+      <label for="font">字号<input type="range" id="font" min="18" max="48" step="2" /><output id="size" for="font"></output></label>
+    </div>
+    <div class="controls">
+      <button type="button" id="reset">回开头</button>
+      <button type="button" id="prev">上段</button>
+      <button type="button" class="primary" id="play" aria-keyshortcuts="Space">播放</button>
+      <button type="button" id="repeat">重读本段</button>
+      <button type="button" id="next">下段</button>
+    </div>
+  </div>
+  <aside id="notice" role="alert" hidden="hidden">
+    <span id="message"></span>
+    <button type="button" id="retry">重试</button>
+    <button type="button" id="dismiss">知道了</button>
+  </aside>
+</section>

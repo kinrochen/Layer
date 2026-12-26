@@ -3,6 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 source Scripts/release-settings.sh
+source Scripts/bundled-plugins.sh
 build_kind="${1:-release}"
 case "$build_kind" in
     release) destination="$release_dir" ;;
@@ -31,10 +32,7 @@ app="$stage/Layer.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp Resources/Info.plist "$app/Contents/Info.plist"
 cp Resources/Layer.icns Resources/Tide.png Resources/Guide.pdf Resources/Ridge.png Resources/LayerPluginGuide.md "$app/Contents/Resources/"
-mkdir -p "$app/Contents/Resources/NightTrain.layerplugin"
-for part in manifest.json view.html style.css main.js; do
-    cp "Plugins/NightTrain.layerplugin/$part" "$app/Contents/Resources/NightTrain.layerplugin/$part"
-done
+copy_bundled_plugins "$app/Contents/Resources"
 install -m 755 "$bin" "$app/Contents/MacOS/Layer"
 if [[ "$build_kind" == "release" ]]; then
     plutil -replace CFBundleIdentifier -string "cn.chenstudio.Layer" "$app/Contents/Info.plist"

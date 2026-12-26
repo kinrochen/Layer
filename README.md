@@ -81,6 +81,12 @@
 
 <br clear="both">
 
+### 提词器（开发版）
+
+在「＋ → 插件」选择「安装提词器…」。粘贴口播稿，每行一段，点「进入提词」。点正文或在提词区按空格播放、暂停。可以边读边调整字号和速度，说错一句时点「重读本段」。切回工作台会从上次存下的位置继续，手动播放后才会滚动。
+
+[提词器插件包](Plugins/Teleprompter.layerplugin/) · [使用现有版本手动安装](PluginKit/README.md)
+
 ### 做一个自己的插件
 
 在「设置 → 插件」中复制开发规范，或从[示例模板](PluginKit/templates/AspectRatio.layerplugin/)开始。用 HTML、CSS 和 JavaScript 编写界面，将整个 `.layerplugin` 文件夹导入 Layer。请只安装来源可信的插件。
@@ -124,7 +130,9 @@ open "dist/$(plutil -extract CFBundleShortVersionString raw Resources/Info.plist
 ```sh
 Scripts/swift test --filter PluginTests
 node --test PluginKit/tests/night-train.test.mjs
+node --test PluginKit/tests/teleprompter.test.mjs
 python3 -B PluginKit/layer_plugin.py check Plugins/NightTrain.layerplugin
+python3 -B PluginKit/layer_plugin.py check Plugins/Teleprompter.layerplugin
 ```
 
 </details>

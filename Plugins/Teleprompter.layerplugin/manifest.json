@@ -1,0 +1,13 @@
+{
+  "id": "studio.chen.teleprompter",
+  "name": "提词器",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "stateVersion": 1,
+  "size": { "width": 500, "height": 364, "minWidth": 320, "minHeight": 262 },
+  "permissions": [],
+  "defaults": {
+    "settings": { "font": 28, "speed": 10 },
+    "data": { "script": "", "paragraph": 0, "offset": 0 }
+  }
+}

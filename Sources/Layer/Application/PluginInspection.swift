@@ -4,13 +4,13 @@ import LayerCore
 import WebKit
 
 extension AppDelegate {
-    /// Only the template shipped inside this QA build runs; all writes go to a fresh test home.
+    /// Only a named resource in the QA build runs. All writes go to a fresh test home.
     func inspectPlugins(_ root: URL) async throws {
         guard let model else { throw LayerError("缺少工作台") }
-        let train = model.bundledTool
-        guard let url = train ?? Bundle.main.url(forResource: "AspectRatio", withExtension: "layerplugin") else {
-            throw LayerError("缺少测试插件")
-        }
+        let target = ProcessInfo.processInfo.environment["LAYER_QA_PLUGIN"] ?? "night-train"
+        let bundled = model.availablePlugins.first { $0.id == "studio.chen." + target }
+        let template = target == "template" ? Bundle.main.url(forResource: "AspectRatio", withExtension: "layerplugin") : nil
+        guard let url = bundled?.url ?? template else { throw LayerError("缺少测试插件 \(target)") }
         model.open(as: .board)
         try await Task.sleep(nanoseconds: 350_000_000)
         guard let canvas = model.canvas else { throw LayerError("缺少画布") }
@@ -42,7 +42,14 @@ extension AppDelegate {
             }
         }
 
-        if train != nil {
+        func snapshot(_ view: PluginRuntime, _ name: String) async throws {
+            guard let web = view.web else { throw LayerError("缺少插件视图") }
+            let image = try await web.takeSnapshot(configuration: nil)
+            guard let data = image.tiffRepresentation, let rep = NSBitmapImageRep(data: data),
+                  let png = rep.representation(using: .png, properties: [:]) else { throw LayerError("无法拍摄插件") }
+            try png.write(to: root.appendingPathComponent("plugin-" + name + ".png"))
+        }
+        if target == "night-train" {
             let privateBoard = NSPasteboard.withUniqueName()
             defer { privateBoard.releaseGlobally() }
             try PluginDevelopmentGuide.copy(to: privateBoard)
@@ -60,15 +67,91 @@ extension AppDelegate {
             print("QA isolated developer guide passed")
         }
         let package = try PluginPackage(directory: url)
+        if let bundled {
+            try check(package.manifest.id == bundled.id && package.manifest.name == bundled.name, "内置插件信息不匹配")
+            let menu = NSMenu()
+            model.populatePlugins(menu)
+            try check(menu.item(withTitle: bundled.installTitle) != nil, "缺少插件安装入口")
+        }
         let store = model.pluginStore
         let tool = try store.install(package)
         try store.approve(tool, in: model.paths)
         model.reloadPlugins()
+        if let bundled {
+            let menu = NSMenu()
+            model.populatePlugins(menu)
+            try check(menu.item(withTitle: bundled.installTitle) == nil && menu.item(withTitle: bundled.name) != nil,
+                      "已安装插件的添加入口错误")
+        }
         NSApp.appearance = NSAppearance(named: .darkAqua)
         model.addPlugin(tool.id, confirmedUpgrade: true)
         guard let p = model.pluginFrames.first else { throw LayerError("没有添加位置") }
         let a = try await running(p.id)
-        if train != nil {
+        func compact() async throws {
+            NSApp.appearance = NSAppearance(named: .aqua)
+            var position = p.position
+            position.width = Double(tool.manifest.minWidth)
+            position.height = Double(tool.manifest.minHeight) + PluginPlacement.titleHeight
+            try model.library.positionPlugin(p.id, in: p.folderID, at: position)
+            model.refresh()
+            await wait(450)
+        }
+        func checkView(_ view: PluginRuntime, _ name: String, _ code: String) async throws {
+            let result = try await evaluate(view, """
+                const $ = id => document.getElementById(id);
+                const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+                const change = (id, value) => {
+                    $(id).value = value;
+                    $(id).dispatchEvent(new Event('input', {bubbles:true}));
+                    $(id).dispatchEvent(new Event('change', {bubbles:true}));
+                };
+                \(code)
+                await wait(250);
+                if (document.documentElement.scrollWidth > innerWidth + 2 ||
+                    document.documentElement.scrollHeight > innerHeight + 2) return '插件内容超出边界';
+                return 'ok';
+                """)
+            try check(result == "ok", "\(name) · \(result)")
+            try await snapshot(view, name)
+        }
+        if target == "teleprompter" {
+            try await checkView(a, "script", """
+                change('script', '今天我们从海边出发。\\n第二站，穿过松林，沿着海岸一直走到灯塔。\\n最后一站是码头。');
+                """)
+            try await checkView(a, "reading", """
+                $('read').click();
+                change('font', 32);
+                change('speed', 15);
+                $('next').click();
+                if ($('reader').hidden) return '未进入提词';
+                const before = $('tape').getBoundingClientRect().top;
+                $('play').click();
+                await wait(680);
+                $('stage').dispatchEvent(new KeyboardEvent('keydown', {key:' ', code:'Space', bubbles:true, cancelable:true}));
+                const paused = $('tape').getBoundingClientRect().top;
+                if (paused >= before) return '没有滚动';
+                await wait(180);
+                if ($('tape').getBoundingClientRect().top !== paused) return '空格未暂停';
+                """)
+            model.open(as: .tray)
+            await wait(100)
+            try check(!a.ready, "提词器未停止")
+            model.open(as: .board)
+            let reopened = try await running(p.id)
+            try await compact()
+            try await checkView(reopened, "reading-compact", """
+                if ($('reader').hidden || !$('tape').textContent.includes('第二站') ||
+                    $('font').value !== '32' || $('speed').value !== '15') return '提词内容或偏好未恢复';
+                const before = $('tape').getBoundingClientRect().top;
+                await wait(200);
+                if ($('tape').getBoundingClientRect().top !== before) return '重开自动播放';
+                $('repeat').click();
+                """)
+            model.collapse(restoreFocus: false, immediately: true)
+            print("QA plugins passed")
+            return
+        }
+        if target == "night-train" {
             // The test clock is local to this QA frame. Never change system time or touch a real library.
             func stage(_ view: PluginRuntime, _ body: String, _ phase: String, _ shotName: String? = nil) async throws {
                 let result = try await evaluate(view, """
@@ -86,12 +169,7 @@ extension AppDelegate {
                     return root.dataset.phase + (overflow ? ' overflow ' + [innerWidth,innerHeight,root.offsetHeight] : '');
                     """)
                 try check(result == phase, "夜班列车 \(shotName ?? body) · 预期 \(phase)，实际 \(result)")
-                if let shotName, let web = view.web {
-                    let image = try await web.takeSnapshot(configuration: nil)
-                    guard let data = image.tiffRepresentation, let rep = NSBitmapImageRep(data: data),
-                          let png = rep.representation(using: .png, properties: [:]) else { throw LayerError("未能拍摄车窗") }
-                    try png.write(to: root.appendingPathComponent("plugin-" + shotName + ".png"))
-                }
+                if let shotName { try await snapshot(view, shotName) }
             }
             try check(tool.id == "studio.chen.night-train", "夜班列车编号不匹配")
             try await stage(a, "", "idle", "coast")
@@ -119,13 +197,7 @@ extension AppDelegate {
             try check(try await evaluate(c, "return document.body.innerText.includes('下一步试浅色') ? 'ok' : 'no'") == "ok", "车票没有恢复")
             try await stage(c, "$('back').click(); $('go').click();", "running")
             try await stage(c, "$('stop').click(); $('end').click()", "idle")
-            NSApp.appearance = NSAppearance(named: .aqua)
-            var compact = p.position
-            compact.width = Double(tool.manifest.minWidth)
-            compact.height = Double(tool.manifest.minHeight) + PluginPlacement.titleHeight
-            try model.library.positionPlugin(p.id, in: p.folderID, at: compact)
-            model.refresh()
-            await wait(450)
+            try await compact()
             try await stage(c, "", "idle", "compact")
             try await stage(c, "$('book').click()", "book", "compact-ticket")
             model.collapse(restoreFocus: false, immediately: true)
