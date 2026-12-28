@@ -70,6 +70,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     enum Suspension { case sleep, screenLock, inactiveSession }
     var suspensions = Set<Suspension>()
     var interactiveTest = false
+    private var restartCommitted = false
     // Scripted view checks supply their own inputs. A user's click in a different
     // application must not collapse the window being sampled or move their focus.
     var handlesDesktopEvents: Bool {
@@ -104,6 +105,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     }
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSWindow.allowsAutomaticWindowTabbing = false
+        if LayerRelaunch.waitIfNeeded(completion: { [weak self] accepted in
+            guard accepted else { NSApp.terminate(nil); return }
+            self?.launch(afterClipboardRestart: true)
+        }) { return }
+        launch(afterClipboardRestart: false)
+    }
+
+    private func launch(afterClipboardRestart: Bool) {
+        #if DEBUG || LAYER_QA
+        configureClipboardRestartTest(afterRestart: afterClipboardRestart)
+        #endif
         do {
             let defaults: UserDefaults
             let home: LibraryHome
@@ -160,7 +172,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
                 launchEvent?.paramDescriptor(forKeyword: AEKeyword(keyAELaunchedAsLogInItem)) != nil
                 || launchEvent?.paramDescriptor(forKeyword: AEKeyword(keyAEPropData))?.enumCodeValue
                     == OSType(keyAELaunchedAsLogInItem)
-            presentInitialSurface(automatic: login)
+            presentInitialSurface(automatic: login || afterClipboardRestart)
+            if afterClipboardRestart { clipboard.refreshPastePermission(afterRestart: true) }
             if library.recovered > 0 {
                 model.inform("已清理上次中断的临时文件，请重新添加未保存的资料。", error: true, seconds: 9)
             } else if model.keyConflict {
@@ -593,18 +606,49 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
     func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool { true }
-    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard let model else { return .terminateNow }
+    private func confirmQuit() -> Bool {
+        guard let model else { return true }
         model.flush()
         #if DEBUG || LAYER_QA
-        if interactiveTest && ProcessInfo.processInfo.environment["LAYER_QA_LIVE"] == nil
-            && !clipboard.history.hasPendingSave { return .terminateNow }
+        if interactiveTest && ProcessInfo.processInfo.environment["LAYER_QA_LIVE"] == nil { return true }
         #endif
         if model.importing > 0 || model.busyMessage != nil || model.editorError != nil || model.interruptedDraft != nil
             || model.report?.pending != nil || model.reportHistory.contains(where: { $0.pending != nil })
         {
-            if !confirm("仍有内容未保存", detail: "立即退出会中断未完成的操作。已保存的资料会保留，原件不受影响。", action: "仍然退出") { return .terminateCancel }
+            return confirm("仍有内容未保存", detail: "立即退出会中断未完成的操作。已保存的资料会保留，原件不受影响。", action: "仍然退出")
         }
+        return true
+    }
+
+    func restartForClipboard() async throws {
+        guard !suspended, clipboard.history.isRecording, !Task.isCancelled else { return }
+        let request = try await LayerRelaunch.request()
+        let history = clipboard.history
+        defer {
+            if !restartCommitted {
+                request.cancel()
+                if !suspended && model.preferences.clipboardShortcut.enabled { history.start() }
+            }
+        }
+        guard !suspended, history.isRecording, !model.enteringSheet, !Task.isCancelled else { return }
+        if clipboard.canPasteAcrossApps { clipboard.refreshPastePermission(); return }
+        history.capture()
+        history.stop()
+        guard await history.flushArchive() else {
+            throw LayerError("历史未能保存，已取消重启。请检查钥匙串和磁盘后重试。")
+        }
+        // An import or an edit could have started while the replacement launched.
+        guard !suspended, !Task.isCancelled, !model.enteringSheet, confirmQuit(),
+              !Task.isCancelled, !suspended, model.preferences.clipboardShortcut.enabled,
+              !history.hasPendingSave else { return }
+        try request.commit()
+        restartCommitted = true
+        NSApp.terminate(nil)
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard model != nil, !restartCommitted else { return .terminateNow }
+        guard confirmQuit() else { return .terminateCancel }
         let history = clipboard.history
         history.capture()
         guard history.hasPendingSave else { return .terminateNow }

@@ -74,44 +74,43 @@ extension AppDelegate {
 
 private struct ClipboardPermissionHint: View {
     @ObservedObject var history: ClipboardHistory
-    let controller: ClipboardController
+    @ObservedObject var controller: ClipboardController
     let presentation: Int
-    @State private var allowed: Bool?
     @State private var failed = false
-    private func refresh() {
-        allowed = controller.canPasteAcrossApps
-        if allowed == true { failed = false }
-    }
 
     var body: some View {
-        if let issue = history.issue {
+        if let issue = history.archiveIssue ?? history.issue {
             Text(issue).layerText(12, .medium, Ink.warning).fixedSize(horizontal: false, vertical: true)
         }
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Text("跨应用粘贴").layerText(14, .medium)
                 Spacer()
-                if allowed == true {
+                switch controller.pasteStatus {
+                case .ready:
                     Label("已开启", systemImage: "checkmark.circle.fill").layerText(13, .medium, Ink.success)
-                } else if allowed == false {
+                case .unknown, .checking:
+                    Text("正在检测权限…").layerText(13, .regular, Ink.secondary)
+                case .restartSuggested:
+                    RestartLayerButton(controller: controller)
+                case .needsPermission, .unavailableAfterRestart:
                     Button("在访达中显示 Layer") {
                         NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
                     }.buttonStyle(.plain).layerText(12, .medium, Ink.accent)
                     Pill("打开系统设置", "arrow.up.forward.square", height: 30) {
                         failed = !controller.openPasteSettings()
-                        refresh()
                     }
                 }
             }
-            if allowed == false {
-                if failed {
-                    Text("无法自动打开系统设置，请按下方路径前往。").layerText(12, .medium, Ink.warning)
-                }
-                PastePermissionSteps()
+            if failed && controller.pasteStatus != .ready {
+                Text("无法自动打开系统设置，请按下方路径前往。").layerText(12, .medium, Ink.warning)
             }
+            PastePermissionDetail(controller: controller)
         }
-        .onChange(of: presentation, initial: true) { _, _ in refresh() }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in refresh() }
+        .onChange(of: presentation, initial: true) { _, _ in controller.refreshPastePermission() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            controller.refreshPastePermission()
+        }
     }
 }
 

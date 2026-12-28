@@ -38,6 +38,15 @@ final class ClipboardController: NSObject, ObservableObject, NSWindowDelegate {
     @Published private(set) var problem: String?
     @Published var confirmingClear = false
     @Published private(set) var showingPasteHelp = false
+    enum PasteStatus { case unknown, needsPermission, checking, ready, restartSuggested, unavailableAfterRestart }
+    @Published private(set) var pasteStatus: PasteStatus = .unknown
+    @Published private(set) var restarting = false
+    private var restartTask: Task<Void, Never>?
+    private var checking: Task<Void, Never>?
+    private var waitingForSetup = false
+    private var restartedAt: TimeInterval?
+    private var globalSince: TimeInterval?
+    private let permissionReceipt = InboxReceipt()
     private var target: ClipboardPasteTarget?
     private var pendingPaste: Task<Void, Never>?
     private let pasteEvents: ClipboardPasteEvents
@@ -155,6 +164,10 @@ final class ClipboardController: NSObject, ObservableObject, NSWindowDelegate {
     }
 
     func reset() {
+        restartTask?.cancel()
+        stopChecking()
+        permissionReceipt.hide()
+        globalSince = nil
         dismiss()
         history.stop()
     }
@@ -174,6 +187,92 @@ final class ClipboardController: NSObject, ObservableObject, NSWindowDelegate {
 
     var canPasteAcrossApps: Bool { pasteEvents.hasAccess() }
 
+    private func stopChecking() {
+        checking?.cancel()
+        checking = nil
+        waitingForSetup = false
+    }
+
+    /// Poll only during setup or a short confirmation window. A grant never
+    /// replays an old paste, even if focus has returned to the original app.
+    private func monitorPermission() {
+        guard checking == nil else { return }
+        checking = Task { @MainActor [weak self] in
+            for _ in 0..<120 {
+                do { try await Task.sleep(for: .seconds(1)) } catch { return }
+                guard let self, !Task.isCancelled else { return }
+                self.refreshPastePermission()
+                if !self.waitingForSetup && self.pasteStatus != .checking { break }
+            }
+            if !Task.isCancelled { self?.stopChecking() }
+        }
+    }
+
+    func refreshPastePermission(afterRestart: Bool = false) {
+        guard history.isRecording, host?.suspended == false else { return }
+        let prior = pasteStatus
+        let now = ProcessInfo.processInfo.systemUptime
+        if afterRestart { restartedAt = now }
+        if canPasteAcrossApps {
+            let report = waitingForSetup || restartedAt != nil || showingPasteHelp || prior == .restartSuggested
+            globalSince = nil
+            restartedAt = nil
+            stopChecking()
+            if prior != .ready { pasteStatus = .ready }
+            if showingPasteHelp { showingPasteHelp = false; problem = nil }
+            if report {
+                permissionReceipt.hide()
+                permissionReceipt.show("已开启跨应用粘贴。下次选中记录后按回车即可粘贴。", error: false)
+            }
+            return
+        }
+        if let restartedAt {
+            if now - restartedAt < 1.9 {
+                pasteStatus = .checking
+                monitorPermission()
+            } else if prior != .unavailableAfterRestart {
+                pasteStatus = .unavailableAfterRestart
+                permissionReceipt.show("已重启，仍无法发送 ⌘V。请检查授权对应的 Layer.app，暂时可手动粘贴。", error: true)
+            }
+            return
+        }
+        guard pasteEvents.hasGlobalControl() else {
+            globalSince = nil
+            if prior == .restartSuggested { permissionReceipt.hide() }
+            if prior != .needsPermission { pasteStatus = .needsPermission }
+            return
+        }
+        if let globalSince, now - globalSince >= 0.9 {
+            if prior != .restartSuggested {
+                pasteStatus = .restartSuggested
+                if waitingForSetup {
+                    permissionReceipt.show("检测到系统授权，粘贴按键仍不可用。重启 Layer 可重新检测，历史会保留。",
+                                           error: true) { [weak self] in self?.restartForPaste() }
+                }
+            }
+        } else {
+            if globalSince == nil { globalSince = now }
+            if prior != .checking { pasteStatus = .checking }
+            monitorPermission()
+        }
+    }
+
+    func restartForPaste() {
+        guard !restarting, let host, !host.interactiveTest, available, history.isRecording else { return }
+        permissionReceipt.hide()
+        refreshPastePermission()
+        guard pasteStatus != .ready else { return }
+        stopChecking()
+        dismiss()
+        restarting = true
+        restartTask = Task { @MainActor in
+            defer { restarting = false; restartTask = nil }
+            do { try await host.restartForClipboard() }
+            catch is CancellationError { return }
+            catch { permissionReceipt.show(error.localizedDescription, error: true) }
+        }
+    }
+
     @discardableResult
     func openPasteSettings() -> Bool {
         guard pasteEvents.beginSetup() else {
@@ -183,6 +282,10 @@ final class ClipboardController: NSObject, ObservableObject, NSWindowDelegate {
         // Opening System Settings changes focus. Never paste into it or replay
         // the previous selection when the user returns from authorization.
         dismiss()
+        restartedAt = nil
+        waitingForSetup = true
+        refreshPastePermission()
+        if waitingForSetup { monitorPermission() }
         return true
     }
 
@@ -237,6 +340,7 @@ final class ClipboardController: NSObject, ObservableObject, NSWindowDelegate {
                 selection = item.id
                 problem = nil
                 showingPasteHelp = true
+                refreshPastePermission()
                 return
             }
             let change = history.board.changeCount

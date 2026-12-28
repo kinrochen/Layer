@@ -4,6 +4,46 @@ import Carbon.HIToolbox
 import LayerCore
 
 extension AppDelegate {
+    func inspectPastePermission() async throws {
+        guard interactiveTest else { throw LayerError("需要独立的剪贴板测试环境") }
+        let paste = NSPasteboard.withUniqueName()
+        var allowed = false, global = false
+        var requests = 0, visits = 0, posts = 0
+        let events = ClipboardPasteEvents(hasAccess: { allowed }, requestAccess: { requests += 1 },
+            openURL: { _ in visits += 1; return true }, post: { _, _ in posts += 1 }, hasGlobalControl: { global })
+        let history = ClipboardHistory(board: paste)
+        clipboard = ClipboardController(host: self, history: history, testEvents: events)
+        defer { clipboard.reset(); paste.releaseGlobally() }
+        func wait(_ expected: ClipboardController.PasteStatus) async throws {
+            for _ in 0..<80 {
+                if clipboard.pasteStatus == expected { return }
+                try await Task.sleep(for: .milliseconds(50))
+            }
+            throw LayerError("未自动切换到预期权限状态 " + String(describing: expected))
+        }
+        history.start()
+        clipboard.refreshPastePermission()
+        guard clipboard.pasteStatus == .needsPermission, requests == 0, visits == 0,
+              clipboard.openPasteSettings() else { throw LayerError("被动检测触发权限请求或授权入口不可用") }
+        global = true
+        try await wait(.checking)
+        try await wait(.restartSuggested)
+        guard !clipboard.canPasteAcrossApps else { throw LayerError("误用辅助功能权限发送按键") }
+        allowed = true
+        try await wait(.ready)
+        allowed = false
+        clipboard.refreshPastePermission(afterRestart: true)
+        try await wait(.unavailableAfterRestart)
+        clipboard.refreshPastePermission()
+        guard clipboard.pasteStatus == .unavailableAfterRestart else { throw LayerError("重复建议重启") }
+        allowed = true
+        clipboard.refreshPastePermission(afterRestart: true)
+        guard clipboard.pasteStatus == .ready, requests == 1, visits == 1, posts == 0 else {
+            throw LayerError("复检重复申请或自动发送了按键")
+        }
+        print("QA clipboard passive checks, delayed grant, restart suggestion, recheck and no replay passed")
+    }
+
     /// Exercise the same command as Carbon without installing a system binding
     /// or touching the general pasteboard in the automated test process.
     func inspectClipboardShortcut() async throws {
@@ -158,12 +198,15 @@ extension AppDelegate {
             print("QA clipboard custom hotkey, repeat suppression, panel release and filtered wrap passed")
         }
         try key(125, "\u{f701}")
+        try check(clipboard.selected(in: clipboard.results)?.title == contents[0], "暂存前方向键未选中目标")
         try key(36, "\r", .command)
+        try check(clipboard.panel == nil, "暂存快捷键未关闭历史小窗")
         print("QA clipboard sent selected history to inbox")
         await settle()
-        try check(clipboard.panel == nil && model.state.list(Folder.inboxID).first?.body == contents[0]
-            && model.currentID == folder && model.history.lastOpenedID == folder && model.surface == .hidden
-            && paste.changeCount == change && paste.string(forType: .string) == latest, "暂存覆盖新复制内容或切换了工作夹")
+        try check(model.state.list(Folder.inboxID).first?.body == contents[0], "暂存区未收到所选历史")
+        try check(model.currentID == folder && model.history.lastOpenedID == folder && model.surface == .hidden,
+                  "暂存改变了原工作夹或工作台可见性")
+        try check(paste.changeCount == change && paste.string(forType: .string) == latest, "暂存覆盖新复制内容")
         try check(inboxReceipt.panel?.isKeyWindow == false && inboxReceipt.panel?.ignoresMouseEvents == true,
                   "回执抢占输入")
         press()

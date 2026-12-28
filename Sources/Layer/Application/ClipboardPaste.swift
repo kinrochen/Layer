@@ -1,4 +1,5 @@
 import AppKit
+import ApplicationServices
 import Carbon.HIToolbox
 
 /// Capture the destination before the nonactivating panel takes keyboard focus.
@@ -67,6 +68,23 @@ struct ClipboardPasteEvents {
     let requestAccess: () -> Void
     let openURL: (URL) -> Bool
     let post: (CGEvent, pid_t) -> Void
+    var hasGlobalControl: () -> Bool = { false }
+
+    // This signal can justify suggesting a relaunch, never posting a key.
+    // Resolve the two public 27.3 constants at runtime for older SDK builds.
+    private static func checkGlobalControl() -> Bool {
+        if #available(macOS 27.3, *) {
+            func constant(_ name: String) -> CFString? {
+                guard let bundle = CFBundleGetBundleWithIdentifier("com.apple.HIServices" as CFString),
+                      let pointer = CFBundleGetDataPointerForName(bundle, name as CFString) else { return nil }
+                return pointer.load(as: CFString.self)
+            }
+            guard let target = constant("kAXTrustedCheckOptionTargetBundleIdentifier"),
+                  let all = constant("kAXTrustedCheckTargetAllApplications") else { return false }
+            return AXIsProcessTrustedWithOptions([target as String: all] as CFDictionary)
+        }
+        return AXIsProcessTrusted()
+    }
 
     static var settingsPath: String {
         if #available(macOS 27.3, *) { return "隐私与安全 → 系统与App保护覆盖" }
@@ -89,6 +107,7 @@ struct ClipboardPasteEvents {
         hasAccess: { CGPreflightPostEventAccess() },
         requestAccess: { _ = CGRequestPostEventAccess() },
         openURL: { NSWorkspace.shared.open($0) },
-        post: { event, pid in event.postToPid(pid) })
+        post: { event, pid in event.postToPid(pid) },
+        hasGlobalControl: { checkGlobalControl() })
     static let disabled = ClipboardPasteEvents(hasAccess: { false }, requestAccess: {}, openURL: { _ in false }, post: { _, _ in })
 }

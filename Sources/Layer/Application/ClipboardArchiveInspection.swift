@@ -4,6 +4,17 @@ import LayerCore
 import Security
 
 extension AppDelegate {
+    /// Launch Services does not forward QA arguments from a sandbox. Keep both
+    /// instances on the same disposable container, including a failed handoff.
+    func configureClipboardRestartTest(afterRestart: Bool) {
+        let prefix = "cn.chenstudio.Layer.historyqa.restart."
+        guard let id = Bundle.main.bundleIdentifier, id.hasPrefix(prefix),
+              let token = UUID(uuidString: String(id.dropFirst(prefix.count))) else { return }
+        setenv("LAYER_QA_ROOT", "container", 1)
+        setenv("LAYER_QA_TOKEN", token.uuidString, 1)
+        setenv("LAYER_QA_WORKLOAD", afterRestart ? "clipboard-reopen" : "clipboard-restart", 1)
+    }
+
     /// Run twice with the same isolated root and test bundle. Exercise the real
     /// keychain under a disposable service, never the login's Layer history.
     func inspectClipboardArchive(_ root: URL, reopen: Bool) async throws {

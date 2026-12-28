@@ -31,6 +31,45 @@ struct PastePermissionSteps: View {
     }
 }
 
+struct RestartLayerButton: View {
+    @ObservedObject var controller: ClipboardController
+    var body: some View {
+        Pill(controller.restarting ? "正在重启…" : "重启 Layer", "arrow.clockwise", style: .accent, height: 32) {
+            controller.restartForPaste()
+        }.disabled(controller.restarting)
+    }
+}
+
+struct PastePermissionDetail: View {
+    @ObservedObject var controller: ClipboardController
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            switch controller.pasteStatus {
+            case .checking:
+                Text("正在确认 Layer 能否发送 ⌘V…")
+            case .restartSuggested:
+                Text("已检测到系统授权，Layer 仍无法发送 ⌘V。重启后将自动复检，剪贴板历史和置顶记录都会保留。")
+            case .unavailableAfterRestart:
+                Text("重启后仍无法发送 ⌘V。请确认系统设置中授权的是当前这份 Layer.app。")
+                    .foregroundStyle(Ink.warning)
+                Text(ClipboardPasteEvents.settingsPath)
+            case .needsPermission:
+                PastePermissionSteps()
+                HStack {
+                    Text("已授权但粘贴仍不可用？")
+                    Button("重启 Layer 后复检") { controller.restartForPaste() }
+                        .buttonStyle(.plain).foregroundStyle(Ink.accent).disabled(controller.restarting)
+                }
+            case .ready, .unknown:
+                EmptyView()
+            }
+        }.layerText(13, .regular, Ink.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
 struct ClipboardHistoryView: View {
     @ObservedObject var controller: ClipboardController
     @ObservedObject var history: ClipboardHistory
@@ -123,17 +162,22 @@ struct ClipboardHistoryView: View {
             ScrollView {
                 VStack(spacing: 12) {
                     LayerMark(size: 40)
-                    Text("一次授权，跨应用粘贴").layerText(18, .semibold)
+                    Text(controller.pasteStatus == .needsPermission ? "一次授权，跨应用粘贴" : "跨应用粘贴")
+                        .layerText(18, .semibold)
                     Text("所选内容已复制。也可以关闭小窗，按 ⌘V 手动粘贴。")
                         .layerText(13, .regular, Ink.secondary)
-                    PastePermissionSteps()
+                    PastePermissionDetail(controller: controller)
                         .padding(15).background(Ink.tool, in: RoundedRectangle(cornerRadius: 12))
                 }
             }
             .scrollBounceBehavior(.basedOnSize)
             HStack(spacing: 10) {
                 Pill("先手动粘贴  ↵") { controller.dismiss() }
-                Pill("打开系统设置", "arrow.up.forward.square", style: .accent) { controller.openPasteSettings() }
+                if controller.pasteStatus == .restartSuggested {
+                    RestartLayerButton(controller: controller)
+                } else if controller.pasteStatus != .checking {
+                    Pill("打开系统设置", "arrow.up.forward.square", style: .accent) { controller.openPasteSettings() }
+                }
             }
         }.padding(.horizontal, 22).padding(.bottom, 20)
     }

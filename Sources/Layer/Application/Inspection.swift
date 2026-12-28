@@ -42,7 +42,17 @@ extension AppDelegate {
                 case "pdf-excerpt": try await inspectPDFExcerpt(root)
                 case "shortcut": try inspectShortcutRecording()
                 case "clipboard-save": try await inspectClipboardArchive(root, reopen: false)
+                case "clipboard-restart":
+                    guard Bundle.main.bundleIdentifier?.hasPrefix("cn.chenstudio.Layer.historyqa.restart.") == true,
+                          !FileManager.default.fileExists(atPath: root.appendingPathComponent("owner").path)
+                    else { throw LayerError("重启测试应用标识重复或交接失败") }
+                    try String(getpid()).write(to: root.appendingPathComponent("owner"), atomically: true, encoding: .utf8)
+                    try await inspectClipboardArchive(root, reopen: false)
+                    model.preferences.clipboardShortcut.enabled = true
+                    try await restartForClipboard()
+                    throw LayerError("未能退出测试应用")
                 case "clipboard-reopen": try await inspectClipboardArchive(root, reopen: true)
+                case "clipboard-permission": try await inspectPastePermission()
                 case "clipboard-history", "inbox-shortcut": try await inspectClipboardShortcut()
                 case "note-editor": try await inspectNoteEditor(root)
                 case "intake": try await inspectIntake()
