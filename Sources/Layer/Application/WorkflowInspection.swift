@@ -346,7 +346,7 @@ extension AppDelegate {
         }
         func hasHandle(_ cards: [Card]) -> Bool { handleFor(cards) != nil }
         let paste = NSPasteboard.withUniqueName()
-        func click(_ cards: [Card], flags: NSEvent.ModifierFlags = [], dragTypes: [NSPasteboard.PasteboardType] = []) throws
+        func click(_ cards: [Card], flags: NSEvent.ModifierFlags = [], dragTypes: [NSPasteboard.PasteboardType] = []) async throws
         {
             guard let hit = handleFor(cards), let window = hit.window else {
                 throw LayerError("托盘条目不可点击 · \(cards.map(\.title).joined(separator: "、"))")
@@ -366,7 +366,11 @@ extension AppDelegate {
                 else { throw LayerError("不能构造点按事件") }
                 switch type {
                 case .leftMouseDown: hit.mouseDown(with: event)
-                case .leftMouseDragged: hit.mouseDragged(with: event)
+                case .leftMouseDragged:
+                    hit.mouseDragged(with: event)
+                    if !dragTypes.isEmpty {
+                        for _ in 0..<200 where captured.isEmpty { try await waitForTray(15) }
+                    }
                 default: hit.mouseUp(with: event)
                 }
             }
@@ -407,47 +411,47 @@ extension AppDelegate {
         if takeoutOnly {
             let twoText = TransferSelection(cards).text
             let h = tray.frame.height
-            try click([quote])
+            try await click([quote])
             try check(paste.string(forType: .string) == quote.body && tray.frame.height == h, "文字点击复制或窗口跳动")
-            try click([quote], dragTypes: [.string])
-            try click(twoText, dragTypes: [.string])
-            try click([photo, pdf], dragTypes: [.fileURL, .fileURL])
-            try click(twoText)
+            try await click([quote], dragTypes: [.string])
+            try await click(twoText, dragTypes: [.string])
+            try await click([photo, pdf], dragTypes: [.fileURL, .fileURL])
+            try await click(twoText)
             try check(paste.string(forType: .string) == twoText.map(\.body).joined(separator: "\n\n"), "整组文字复制")
-            try click([photo])
+            try await click([photo])
             try check(paste.data(forType: .png) != nil, "图片点击复制")
-            try click([pdf])
+            try await click([pdf])
             try check(paste.string(forType: .fileURL) != nil, "文件点击复制")
             let count = paste.changeCount
-            try click([pdf], flags: .command)
-            try click([photo], flags: .command)
+            try await click([pdf], flags: .command)
+            try await click([photo], flags: .command)
             try check(model.takeoutSelection == Set([photo.id, pdf.id]) && paste.changeCount == count, "选择时改写剪贴板")
-            try click([photo], dragTypes: [.fileURL, .fileURL])
-            try click([quote], dragTypes: [.string])
-            try click([pdf])
+            try await click([photo], dragTypes: [.fileURL, .fileURL])
+            try await click([quote], dragTypes: [.string])
+            try await click([pdf])
             try check(paste.pasteboardItems?.count == 2, "多选复制")
             try await shot("selected")
-            try click([quote], flags: .shift)
+            try await click([quote], flags: .shift)
             try check(model.takeoutSelection?.contains(quote.id) == true && model.takeoutSelection?.contains(photo.id) == true, "连续选择")
             try press(0, "a", flags: .command)
-            try click([quote], dragTypes: [.string, .URL, .fileURL, .fileURL])
+            try await click([quote], dragTypes: [.string, .URL, .fileURL, .fileURL])
             try press(8, "c", flags: .command)
             try check(paste.pasteboardItems?.count == cards.count && model.page == .checklist, "混合复制触发重复面板")
             let partial = Set([quote.id, pdf.id])
-            for card in cards where !partial.contains(card.id) { try click([card], flags: .command) }
+            for card in cards where !partial.contains(card.id) { try await click([card], flags: .command) }
             try press(36, "\r", flags: .command)
             let expected = Portable.checklist(cards.filter { partial.contains($0.id) })
             try check(paste.string(forType: .string) == expected, "清单包含未选资料或顺序改变")
             // The text header had no hit view when only attachments were marked.
             for _ in 0..<50 where !hasHandle(twoText) { try await waitForTray(20) }
-            try click(twoText, dragTypes: [.string])
-            try click(twoText)
+            try await click(twoText, dragTypes: [.string])
+            try await click(twoText)
             try check(paste.string(forType: .string) == quote.body, "组标题带出了其他文字")
-            try click([photo, pdf], dragTypes: [.fileURL])
-            try click([photo, pdf])
+            try await click([photo, pdf], dragTypes: [.fileURL])
+            try await click([photo, pdf])
             try check(paste.string(forType: .fileURL) != nil && paste.pasteboardItems?.count == 1, "附件组多带未选资料")
-            try click([quote], flags: .command)
-            try click([pdf], flags: .command)
+            try await click([quote], flags: .command)
+            try await click([pdf], flags: .command)
             let untouched = paste.changeCount
             for hovered in [quote.id, nil] {
                 model.workflowHover = hovered
@@ -458,7 +462,7 @@ extension AppDelegate {
             try check(paste.changeCount == untouched, "取消全部勾选后改写了剪贴板")
             try check(!hasHandle(twoText) && !hasHandle([photo, pdf]), "空选区仍可拖出整组")
             try check(model.takeoutItems(twoText).isEmpty, "清零后过期的组标题仍可取用")
-            try click([quote])
+            try await click([quote])
             try check(paste.string(forType: .string) == quote.body, "清零后不能单独点取")
             model.takeoutSelection = nil
             model.clearNotice()
@@ -580,9 +584,9 @@ extension AppDelegate {
             try check(tray.frame.height < 328 && hasHandle([image]) && hasHandle([quote]), "两项时托盘没有收紧")
             NSApp.appearance = NSAppearance(named: .aqua)
             try await shot("pair")
-            try click([image], dragTypes: [.fileURL])
+            try await click([image], dragTypes: [.fileURL])
             print("QA takeout drag gestures for row, section, selection, mixed data and WebP without copying passed")
-            try click([image])
+            try await click([image])
             try check(paste.string(forType: .fileURL)?.contains("image.webp") == true, "WebP 复制错误")
             model.workflowHover = image.id
             try press()

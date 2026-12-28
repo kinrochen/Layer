@@ -120,44 +120,85 @@ enum Exchange {
         var items: [NSPasteboardItem] = []
         var leases: [FileLease] = []
     }
-    static func representations(_ cards: [Card], paths: LibraryPaths, dragging: Bool) throws -> Payload {
-        var payload = Payload()
-        if cards.count > 1 && cards.allSatisfy({ !$0.kind.isAttachment }) {
-            let item = NSPasteboardItem()
-            item.setString(cards.map(\.body).joined(separator: "\n\n"), forType: .string)
-            payload.items = [item]
-            return payload
+    /// Only resolve bookmarks and read, verify or stage files on the worker.
+    /// Keep AppKit pasteboard writers and the final drag session on the main thread.
+    enum PreparedItem: Sendable {
+        case text(String)
+        case link(String, String)
+        case file(FileLease)
+        case photo(file: URL?, bytes: Data?, format: String, converted: Data?)
+
+        nonisolated func discardTransfer(in paths: LibraryPaths) {
+            if case .photo(let url?, _, _, _) = self {
+                // transferCopy creates one unique, disposable directory per image.
+                let directory = url.deletingLastPathComponent()
+                guard directory.deletingLastPathComponent().standardizedFileURL == paths.outgoing.standardizedFileURL,
+                      UUID(uuidString: directory.deletingPathExtension().lastPathComponent) != nil else { return }
+                try? FileManager.default.removeItem(at: url)
+                _ = rmdir(directory.path)
+            }
         }
-        for card in cards {
-            let item = NSPasteboardItem()
-            switch card.kind {
-            case .note, .quote: item.setString(card.body, forType: .string)
-            case .link:
-                item.setString(card.body, forType: .URL)
-                item.setString(card.title, forType: urlName)
-                item.setString(card.body, forType: .string)
-            case .file:
-                guard let lease = References.resolve(card.original) else {
-                    throw LayerError("「\(card.filename)」的原件暂不可用，请重新定位。")
+    }
+
+    nonisolated static func prepare(_ cards: [Card], paths: LibraryPaths, dragging: Bool) throws -> [PreparedItem] {
+        if cards.count > 1 && cards.allSatisfy({ !$0.kind.isAttachment }) {
+            return [.text(cards.map(\.body).joined(separator: "\n\n"))]
+        }
+        var prepared = [PreparedItem]()
+        do {
+            for card in cards {
+                try Task.checkCancellation()
+                switch card.kind {
+                case .note, .quote: prepared.append(.text(card.body))
+                case .link: prepared.append(.link(card.body, card.title))
+                case .file:
+                    guard let lease = References.resolve(card.original) else {
+                        throw LayerError("「\(card.filename)」的原件暂不可用，请重新定位。")
+                    }
+                    prepared.append(.file(lease))
+                case .image:
+                    guard let image = card.image else { throw LayerError("没有找到图片副本。") }
+                    let data = try paths.checkedImage(image)
+                    try Task.checkCancellation()
+                    var copy: URL?, png: Data?
+                    if dragging || cards.count > 1 {
+                        copy = try paths.transferCopy(image, named: card.filename, data: data)
+                    } else if image.format != "png",
+                              let converted = Media.thumbnail(paths.url(image), maxPixels: max(image.pixelWidth, image.pixelHeight)) {
+                        png = try Media.png(converted)
+                    }
+                    prepared.append(.photo(file: copy, bytes: cards.count == 1 ? data : nil, format: image.format, converted: png))
                 }
+            }
+            try Task.checkCancellation()
+            return prepared
+        } catch {
+            prepared.forEach { $0.discardTransfer(in: paths) }
+            throw error
+        }
+    }
+
+    static func representations(_ cards: [Card], paths: LibraryPaths, dragging: Bool) throws -> Payload {
+        writers(try prepare(cards, paths: paths, dragging: dragging))
+    }
+
+    static func writers(_ prepared: [PreparedItem]) -> Payload {
+        var payload = Payload()
+        for value in prepared {
+            let item = NSPasteboardItem()
+            switch value {
+            case .text(let text): item.setString(text, forType: .string)
+            case .link(let url, let title):
+                item.setString(url, forType: .URL)
+                item.setString(title, forType: urlName)
+                item.setString(url, forType: .string)
+            case .file(let lease):
                 payload.leases.append(lease)
                 item.setString(lease.url.absoluteString, forType: .fileURL)
-            case .image:
-                guard let image = card.image else { throw LayerError("没有找到图片副本。") }
-                let source = paths.url(image)
-                let data = try paths.checkedImage(image)
-                if dragging || cards.count > 1 {
-                    let copy = try paths.transferCopy(image, named: card.filename, data: data)
-                    item.setString(copy.absoluteString, forType: .fileURL)
-                }
-                if cards.count == 1 {
-                    item.setData(data, forType: image.format == "png" ? .png : image.format == "jpg" ? jpg : heic)
-                    if !dragging, image.format != "png",
-                        let converted = Media.thumbnail(source, maxPixels: max(image.pixelWidth, image.pixelHeight))
-                    {
-                        item.setData(try Media.png(converted), forType: .png)
-                    }
-                }
+            case .photo(let file, let bytes, let format, let converted):
+                if let file { item.setString(file.absoluteString, forType: .fileURL) }
+                if let bytes { item.setData(bytes, forType: format == "png" ? .png : format == "jpg" ? jpg : heic) }
+                if let converted { item.setData(converted, forType: .png) }
             }
             payload.items.append(item)
         }

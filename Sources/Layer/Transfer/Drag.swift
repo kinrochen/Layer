@@ -12,42 +12,77 @@ final class CardDrag: NSObject, NSDraggingSource {
 
     func start(_ cards: [Card], in view: NSView, event: NSEvent) {
         guard let model, !cards.isEmpty, !model.outgoing else { return }
-        do {
-            let payload = try Exchange.representations(cards, paths: model.paths, dragging: true)
-            #if DEBUG || LAYER_QA
-            // Exercise the actual drag threshold and writers without starting a desktop drag.
-            if let capture = (view as? PickUpArea.HitView)?.testDrag {
-                capture(payload)
-                return
-            }
-            #endif
-            var items: [NSDraggingItem] = []
-            leases = payload.leases
-            count = cards.count
-            sourceFolder = cards.first?.folderID
-            isImage = cards.first?.kind == .image
-            let cursor = view.convert(event.locationInWindow, from: nil)
-            for (index, data) in payload.items.enumerated() {
-                let item = NSDraggingItem(pasteboardWriter: data)
-                let card = cards[min(index, cards.count - 1)]
-                let preview = dragImage(card, paths: model.paths)
-                let inset = Double(min(3, index)) * 4
-                item.setDraggingFrame(
-                    NSRect(
-                        x: cursor.x - preview.size.width * 0.58 + inset,
-                        y: cursor.y - preview.size.height * 0.55 + inset,
-                        width: preview.size.width, height: preview.size.height), contents: preview)
-                items.append(item)
-            }
-            model.outgoing = true
-            model.host?.outgoingDrag = self
-            let session = view.beginDraggingSession(with: items, event: event, source: self)
-            session.draggingFormation = items.count > 1 ? .pile : .none
-            session.animatesToStartingPositionsOnCancelOrFail = true
-        } catch {
-            model.checkOriginals()
-            model.warn(error)
+        guard cards.contains(where: { $0.kind.isAttachment }) else {
+            do { begin(try Exchange.representations(cards, paths: model.paths, dragging: true), cards, in: view, event: event) }
+            catch { model.warn(error) }
+            return
         }
+        let paths = model.paths, page = model.page, folder = model.currentID
+        let preparation = Task.detached(priority: .userInitiated) {
+            try Exchange.prepare(cards, paths: paths, dragging: true)
+        }
+        // Never begin a late drag after a release, another click, or Escape.
+        let monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseUp, .leftMouseDown, .keyDown]) { input in
+            if input.type != .keyDown || input.keyCode == 53 { preparation.cancel() }
+            return input
+        }
+        Task { @MainActor [weak view, weak model] in
+            defer { if let monitor { NSEvent.removeMonitor(monitor) } }
+            do {
+                let prepared = try await preparation.value
+                var held = NSEvent.pressedMouseButtons & 1 != 0
+                #if DEBUG || LAYER_QA
+                if model?.host?.interactiveTest == true { held = (view as? PickUpArea.HitView)?.testDrag != nil }
+                #endif
+                guard !preparation.isCancelled, held, let model, let view, let window = view.window,
+                      window === event.window, window.isVisible, !view.isHiddenOrHasHiddenAncestor,
+                      model.host?.suspended != true, !model.enteringSheet, !model.outgoing, model.surface != .hidden,
+                      model.paths == paths, model.currentID == folder, model.page == page,
+                      cards.allSatisfy({ model.state.activeCard($0.id) == $0 }) else {
+                    Task.detached(priority: .utility) { prepared.forEach { $0.discardTransfer(in: paths) } }
+                    return
+                }
+                begin(Exchange.writers(prepared), cards, in: view, event: event)
+            } catch {
+                guard !preparation.isCancelled, let model, model.paths == paths, model.currentID == folder else { return }
+                model.checkOriginals()
+                model.warn(error)
+            }
+        }
+    }
+
+    private func begin(_ payload: Exchange.Payload, _ cards: [Card], in view: NSView, event: NSEvent) {
+        guard let model else { return }
+        #if DEBUG || LAYER_QA
+        // Exercise the actual drag threshold and writers without starting a desktop drag.
+        if let capture = (view as? PickUpArea.HitView)?.testDrag {
+            capture(payload)
+            return
+        }
+        #endif
+        var items: [NSDraggingItem] = []
+        leases = payload.leases
+        count = cards.count
+        sourceFolder = cards.first?.folderID
+        isImage = cards.first?.kind == .image
+        let cursor = view.convert(event.locationInWindow, from: nil)
+        for (index, data) in payload.items.enumerated() {
+            let item = NSDraggingItem(pasteboardWriter: data)
+            let card = cards[min(index, cards.count - 1)]
+            let preview = dragImage(card)
+            let inset = Double(min(3, index)) * 4
+            item.setDraggingFrame(
+                NSRect(
+                    x: cursor.x - preview.size.width * 0.58 + inset,
+                    y: cursor.y - preview.size.height * 0.55 + inset,
+                    width: preview.size.width, height: preview.size.height), contents: preview)
+            items.append(item)
+        }
+        model.outgoing = true
+        model.host?.outgoingDrag = self
+        let session = view.beginDraggingSession(with: items, event: event, source: self)
+        session.draggingFormation = items.count > 1 ? .pile : .none
+        session.animatesToStartingPositionsOnCancelOrFail = true
     }
     func draggingSession(_ session: NSDraggingSession, willBeginAt screenPoint: NSPoint) {
         // Make the destination app directly reachable under the lifted card.
@@ -58,7 +93,7 @@ final class CardDrag: NSObject, NSDraggingSource {
         }
     }
 
-    private func dragImage(_ c: Card, paths: LibraryPaths) -> NSImage {
+    private func dragImage(_ c: Card) -> NSImage {
         let size = CGSize(width: 164, height: c.image == nil ? 64 : 110)
         let result = NSImage(size: size)
         result.lockFocus()
@@ -83,7 +118,7 @@ final class CardDrag: NSObject, NSDraggingSource {
         NSColor.pair(0xFFFFFF, 0x292F3D).setFill()
         path.fill()
         NSGraphicsContext.restoreGraphicsState()
-        if let photo = c.image, let image = Thumbnails.shared.cached(photo) ?? NSImage(contentsOf: paths.url(photo)) {
+        if let photo = c.image, let image = Thumbnails.shared.cached(photo) {
             let r = rect.insetBy(dx: 4, dy: 4)
             NSBezierPath(roundedRect: r, xRadius: 7, yRadius: 7).addClip()
             let ratio = max(r.width / image.size.width, r.height / image.size.height)
