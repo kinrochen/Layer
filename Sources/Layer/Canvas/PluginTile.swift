@@ -171,8 +171,10 @@ final class PluginTile: NSView {
         fallback.title = prompt ?? ""
         fallback.isEnabled = !model.current.archived
         let floating = model.floatingPrompter?.runtime.instance == p.instanceID
-        if !miniature, !model.current.archived, floating || runtime?.canUseBundledAction == true,
-           instance.pluginID == "studio.chen.teleprompter" {
+        if runtime?.canUseBundledAction == true, instance.pluginID == "studio.chen.palette" {
+            configureTool("吸色", symbol: "eyedropper", help: "从屏幕吸色，按 Esc 取消")
+        } else if !miniature, !model.current.archived, floating || runtime?.canUseBundledAction == true,
+                  instance.pluginID == "studio.chen.teleprompter" {
             configureTool(floating ? "收回" : "置顶", symbol: floating ? "pin.slash" : "pin",
                           help: floating ? "暂停并收回提词器" : "悬浮置顶，切换应用后继续提词")
         } else {
@@ -238,7 +240,12 @@ final class PluginTile: NSView {
             floating.requestClose()
             return
         }
-        guard let runtime, runtime.canUseBundledAction, runtime.pluginID == "studio.chen.teleprompter" else { return }
+        guard let runtime, runtime.canUseBundledAction else { return }
+        if runtime.pluginID == "studio.chen.palette", let host = model.host {
+            Task { await host.paletteSampler.start(runtime) }
+            return
+        }
+        guard runtime.pluginID == "studio.chen.teleprompter" else { return }
         if let floating = model.floatingPrompter {
             floating.show()
             model.inform("已有提词器置顶，请先收回当前悬浮窗")

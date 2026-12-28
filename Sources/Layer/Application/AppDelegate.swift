@@ -57,6 +57,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     var previousApp: NSRunningApplication?
     var outgoingDrag: CardDrag?
     var transitionManager = CardTransition()
+    let paletteSampler = PaletteSampler()
     var anchors = NSMapTable<NSUUID, NSView>.strongToWeakObjects()
     var activeScreen: NSScreen?
     var trayAnimation = 0
@@ -553,7 +554,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     }
     func applicationDidResignActive(_ notification: Notification) {
         transitionManager.finish()
-        guard handlesDesktopEvents, let model else { return }
+        guard handlesDesktopEvents, let model, !paletteSampler.isSampling else { return }
         if model.surface == .board {
             // A later click directly on the board may come from a different app.
             previousApp = nil

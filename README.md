@@ -93,6 +93,8 @@
 
 [色卡插件包](Plugins/Palette.layerplugin/) · [配色组操作](PluginKit/README.md#色卡配色收藏)
 
+在自己的配色组中点标题栏的「吸色」，工作台会暂时隐藏。点选屏幕上的颜色后回到色卡，可再吸几种颜色一起收藏。按 Esc 可取消。置顶和屏幕吸色需要更新 Layer，仅安装插件包无法给旧版工作台添加这两个按钮。
+
 ### 做一个自己的插件
 
 在「设置 → 插件」中复制开发规范，或从[示例模板](PluginKit/templates/AspectRatio.layerplugin/)开始。用 HTML、CSS 和 JavaScript 编写界面，将整个 `.layerplugin` 文件夹导入 Layer。请只安装来源可信的插件。

@@ -137,10 +137,32 @@ extension AppDelegate {
             return reopened
         }
         if target == "palette" {
+            let sample = NSColor(srgbRed: 0.2, green: 0.4, blue: 0.6, alpha: 1)
+            var hidBoard = false
+            await paletteSampler.start(a) {
+                hidBoard = self.paletteSampler.isSampling && model.enteringSheet && !self.board.isVisible
+                return sample
+            }
+            try check(hidBoard && board.isVisible && !model.enteringSheet && a.ready, "吸色前后未正确恢复工作台")
+            try await checkView(a, "palette-sampled", """
+                if ($('hex').value !== '#336699' || $('picker').value !== '#336699') return '未回填屏幕颜色';
+                """)
+            if let tile = canvas.pluginTiles[p.id] { try shot(tile, "palette-tile") }
+            await paletteSampler.start(a) { nil }
+            try check(try await evaluate(a, "return document.getElementById('hex').value") == "#336699" &&
+                      board.isVisible && !paletteSampler.isSampling, "取消吸色丢失待收藏颜色")
+            await paletteSampler.start(a) { NSColor(srgbRed: 1, green: 0, blue: 0, alpha: 1) }
+            try await checkView(a, "palette-pending", """
+                if ($('hex').value !== '#336699 #FF0000') return '未保留多次吸色';
+                change('hex', '');
+                """)
             try await checkView(a, "palette-gallery", """
                 $('inspire').click();
                 if ($('presets').children.length !== 16) return '缺少内置配色';
                 """)
+            var sampledInGallery = false
+            await paletteSampler.start(a) { sampledInGallery = true; return sample }
+            try check(!sampledInGallery, "查看预设时误启动吸色")
             try await checkView(a, "palette-preview", """
                 $('presets').children[0].click();
                 $('all').click();
@@ -185,6 +207,13 @@ extension AppDelegate {
                 $('edit').click();
                 change('draft', '#246');
                 if ($('adjust').value !== '#224466') return '调色预览未更新';
+                """)
+            await paletteSampler.start(reopened) { sample }
+            try await checkView(reopened, "palette-resampled", """
+                if ($('draft').value !== '#336699' || $('adjust').value !== '#336699') return '编辑色卡时吸色失败';
+                $('apply').click();
+                await wait(240);
+                if ($('value').value !== 'rgb(51,102,153)') return '吸色后保存失败';
                 """)
             model.collapse(restoreFocus: false, immediately: true)
             print("QA plugins passed")

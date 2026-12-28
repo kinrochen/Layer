@@ -82,6 +82,7 @@ extension AppDelegate {
     }
     func sleep() {
         suspended = true
+        paletteSampler.cancel()
         model.floatingPrompter?.close()
         model.flush()
         model.outgoing = false
