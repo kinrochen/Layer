@@ -38,6 +38,17 @@ private enum Metrics {
         return Double(usage.ru_utime.tv_sec + usage.ru_stime.tv_sec)
             + Double(usage.ru_utime.tv_usec + usage.ru_stime.tv_usec) / 1e6
     }
+    static func footprint() -> Double {
+        var info = task_vm_info_data_t()
+        var count = mach_msg_type_number_t(MemoryLayout.size(ofValue: info) / MemoryLayout<integer_t>.size)
+        let capacity = Int(count)
+        let status = withUnsafeMutablePointer(to: &info) {
+            $0.withMemoryRebound(to: integer_t.self, capacity: capacity) {
+                task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count)
+            }
+        }
+        return status == KERN_SUCCESS ? Double(info.phys_footprint) / 1048576 : -1
+    }
     static func device() {
         let system = ProcessInfo.processInfo
         record(
@@ -99,7 +110,69 @@ extension AppDelegate {
                 cpu * 100 / elapsed, Metrics.rss(), suspended ? 1 : 0))
     }
 
+    /// Short, repeatable measurements with the same settings pages and image load.
+    private func inspectResponsiveness() async throws {
+        guard let model else { throw LayerError("工作区未启动") }
+        Metrics.device()
+        model.preferences = Preferences()
+        model.finishLesson()
+        func memory(_ step: String) {
+            Metrics.record(String(format: "%@ rss=%.2fMiB footprint=%.2fMiB", step, Metrics.rss(), Metrics.footprint()))
+        }
+        memory("start")
+        var times = [Double]()
+        for i in 0...10 {
+            let begin = CACurrentMediaTime()
+            showSettings(tab: 0)
+            await Task.yield()
+            Metrics.display(settings)
+            let elapsed = Metrics.since(begin)
+            guard settings?.isVisible == true else { throw LayerError("通用设置未显示") }
+            if i == 0 { Metrics.dump("settings.cold", [elapsed]) } else { times.append(elapsed) }
+            await Metrics.pause(i == 0 ? 500 : 70)
+            settings?.performClose(nil)
+            await Metrics.pause(45)
+        }
+        Metrics.dump("settings.reopen", times)
+        memory("settings.closed")
+        let folder = try model.library.createFolder("预览性能")
+        let intake = Intake(paths: model.paths)
+        for i in 0..<32 {
+            try autoreleasepool {
+                guard let ctx = CGContext(data: nil, width: 1500, height: 1000, bitsPerComponent: 8, bytesPerRow: 0,
+                                          space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
+                else { throw LayerError("无法创建样图") }
+                ctx.setFillColor(red: CGFloat(i) / 32, green: 0.5, blue: 0.6, alpha: 1)
+                ctx.fill(CGRect(x: 0, y: 0, width: 1500, height: 1000))
+                guard let photo = ctx.makeImage() else { throw LayerError("样图不可用") }
+                let batch = try intake.prepare([.bitmap(Media.png(photo))])
+                _ = try model.library.insert(batch, into: folder)
+            }
+        }
+        await Metrics.pause(200)
+        memory("images.ready")
+        model.open(folder, as: .tray)
+        await Metrics.pause(1200)
+        Metrics.display(tray)
+        guard model.items.count == 32 else { throw LayerError("图片工作夹未载入") }
+        memory("images.tray")
+        model.open(folder, as: .board)
+        model.fitBoard()
+        await Metrics.pause(3000)
+        Metrics.display(board)
+        let ready = model.items.filter { model.canvas?.hasArtwork($0.id) == true }.count
+        Metrics.record("images.board ready=\(ready)/32 zoom=\(model.camera.zoom)")
+        guard board.isVisible, model.spread.count == 32, ready == 32 else { throw LayerError("画布未完成图片渲染") }
+        memory("images.board")
+        model.collapse(restoreFocus: false, immediately: true)
+        await Metrics.pause(1000)
+        memory("images.hidden")
+    }
+
     func inspectPerformance(_ root: URL) async throws {
+        if ProcessInfo.processInfo.environment["LAYER_QA_METRICS"] == "responsiveness" {
+            return try await inspectResponsiveness()
+        }
         guard let model else { throw LayerError("工作区未启动") }
         Metrics.device()
         model.preferences = Preferences()

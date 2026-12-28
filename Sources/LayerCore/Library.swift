@@ -20,6 +20,8 @@ public struct BatchResult: Sendable {
 }
 
 public struct StorageSummary: Equatable, Sendable {
+    public var cardCount = 0
+    public var referenceCount = 0
     public var images: Int64 = 0
     public var previews: Int64 = 0
     public var trash: Int64 = 0
@@ -731,6 +733,11 @@ public extension Library {
         }
     }
     func storageUsage() -> StorageSummary {
+        Self.storageUsage(state: state, paths: paths)
+    }
+
+    /// Count a value snapshot so the settings window never waits for cache directory I/O.
+    static func storageUsage(state: LibraryState, paths: LibraryPaths) -> StorageSummary {
         var total = StorageSummary()
         var copies: [String: Int] = [:], deleted: [String: Int] = [:]
         for c in state.cards.values {
@@ -738,7 +745,12 @@ public extension Library {
             if let f = c.image {
                 if trashed { deleted[f.hash] = f.byteCount } else { copies[f.hash] = f.byteCount }
             }
-            if trashed { total.trash += Int64(c.body.utf8.count + c.title.utf8.count + c.comment.utf8.count) }
+            if trashed {
+                total.trash += Int64(c.body.utf8.count + c.title.utf8.count + c.comment.utf8.count)
+            } else {
+                total.cardCount += 1
+                if c.original != nil && c.image == nil { total.referenceCount += 1 }
+            }
         }
         for e in state.entries.values where e.deletedAt != nil || state.folder(e.folderID) == nil {
             total.trash += Int64(e.body.utf8.count)

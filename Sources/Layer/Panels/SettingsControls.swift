@@ -101,9 +101,22 @@ private struct EdgeMapGesture: NSViewRepresentable {
     func updateNSView(_ view: EdgeMapInput, context: Context) { view.move = change }
 }
 
+/// These tiles never need the full-size backdrop. Share one small decode per resource.
+private enum SettingsArtwork {
+    static let ridge = load("Ridge")
+    static let desktop = load("Tide")
+
+    private static func load(_ name: String) -> Task<CGImage?, Never> {
+        Task.detached(priority: .utility) {
+            Bundle.main.url(forResource: name, withExtension: "png").flatMap { Media.thumbnail($0, maxPixels: 360) }
+        }
+    }
+}
+
 /// The map and the conventional keyboard-accessible controls share one binding.
 struct EdgePositionEditor: View {
     @Binding var preferences: Preferences
+    @State private var ridge: CGImage?
     private static let margin: Double = 19
     private var side: EdgeSide { preferences.side }
     private var sideName: String {
@@ -122,6 +135,7 @@ struct EdgePositionEditor: View {
     var body: some View {
         HStack(spacing: 21) {
             map.frame(width: 164, height: 102)
+                .task { ridge = await SettingsArtwork.ridge.value }
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
                     Text("把手位置").layerText(14, .semibold)
@@ -157,8 +171,8 @@ struct EdgePositionEditor: View {
             let screen = RoundedRectangle(cornerRadius: 12, style: .continuous)
             ZStack {
                 Group {
-                    if let scene = StudioAtmosphere.landscape {
-                        Image(nsImage: scene).resizable().interpolation(.high).scaledToFill()
+                    if let ridge {
+                        Image(decorative: ridge, scale: 1).resizable().interpolation(.high).scaledToFill()
                     } else {
                         LinearGradient(colors: [Color(0x95B3DB), Color(0x344C68)], startPoint: .top, endPoint: .bottom)
                     }
@@ -198,8 +212,8 @@ struct BackdropChoices: View {
     @Environment(\.colorSchemeContrast) private var contrast
     @State private var receiving = false
     private var choice: StudioBackdrop { model.preferences.backdrop ?? .ridge }
-    private static let desktop = Bundle.main.url(forResource: "Tide", withExtension: "png")
-        .flatMap { Media.thumbnail($0, maxPixels: 320) }.map { NSImage(cgImage: $0, size: .zero) }
+    @State private var ridge: NSImage?
+    @State private var desktop: NSImage?
     private var solid: Bool {
         #if DEBUG || LAYER_QA
         if Motion.testSolid { return true }
@@ -256,6 +270,11 @@ struct BackdropChoices: View {
                     .layerText(12, .medium, Ink.secondary).fixedSize(horizontal: false, vertical: true)
             }
         }.accessibilityElement(children: .contain).accessibilityLabel("空间背景")
+        .task {
+            let mountain = SettingsArtwork.ridge, tide = SettingsArtwork.desktop
+            ridge = await mountain.value.map { NSImage(cgImage: $0, size: .zero) }
+            desktop = await tide.value.map { NSImage(cgImage: $0, size: .zero) }
+        }
     }
     private func tile(_ item: StudioBackdrop) -> some View {
         let selected = item == choice
@@ -308,11 +327,11 @@ struct BackdropChoices: View {
     @ViewBuilder private func sample(_ item: StudioBackdrop) -> some View {
         switch item {
         case .ridge:
-            if let scene = StudioAtmosphere.landscape { photo(scene) } else { Color(0x304660) }
+            if let ridge { photo(ridge) } else { Color(0x304660) }
         case .desktop:
             // Tiny window over an illustrated desktop. Never read the user's screen.
             ZStack {
-                if let scene = Self.desktop {
+                if let scene = desktop {
                     photo(scene).scaleEffect(1.6)
                 } else {
                     Color(0x597793)
@@ -328,7 +347,7 @@ struct BackdropChoices: View {
                     .shadow(color: .black.opacity(0.23), radius: 3, y: 1)
                     .frame(width: 47, height: 27).offset(y: -8)
             }
-            .blur(radius: solid ? 0 : 0.5 + 5.5 * model.preferences.glassBlur, opaque: true)
+            .blur(radius: solid ? 0 : 0.5 + 5.5 * model.preferences.glassBlur)
         case .custom:
             if let scene = model.wallpaperPreview {
                 photo(scene)

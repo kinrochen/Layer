@@ -38,7 +38,8 @@ extension AppDelegate {
     func showSettings(tab: Int? = nil) {
         clipboard.dismiss()
         if let tab { settingsNavigation.tab = tab }
-        model.flush()
+        model.saveDraft()
+        model.saveSoon()
         showingSettings = true
         edges?.update()
         if settings == nil {
@@ -89,16 +90,24 @@ private struct ClipboardPermissionHint: View {
     }
 }
 
+private struct SettingsStorage: Sendable {
+    var usage: StorageSummary
+    var libraryID: UUID?
+    var libraries: [(id: UUID, date: Date)]
+
+    static func read(state: LibraryState, paths: LibraryPaths, home: LibraryHome) async -> Self {
+        SettingsStorage(usage: Library.storageUsage(state: state, paths: paths), libraryID: home.currentID, libraries: home.available)
+    }
+}
+
 struct SettingsPanel: View {
     @ObservedObject var model: Workspace
     @ObservedObject var navigation: SettingsNavigation
     private var tab: Int { navigation.tab }
-    @State private var autoLaunch = SMAppService.mainApp.status == .enabled
+    @State private var autoLaunch: Bool?
     @State private var launchProblem: String?
-    @State private var usage = StorageSummary()
-    @State private var cardCount = 0
-    @State private var referenceCount = 0
-    @State private var libraryID: UUID?
+    @State private var storageInfo: SettingsStorage?
+    @State private var storageRevision = 0
     var body: some View {
         VStack(spacing: 0) {
             heading
@@ -139,28 +148,16 @@ struct SettingsPanel: View {
             .foregroundStyle(Ink.primary).tint(Ink.accent)
             .onChange(of: tab) { _, v in
                 if v != 1 { model.host?.cancelShortcutRecording() }
-                if v == 2 { refresh() }
             }
-            .onAppear { if tab == 2 { refresh() } }
             .onChange(of: navigation.presentation) { _, _ in
-                autoLaunch = SMAppService.mainApp.status == .enabled
                 launchProblem = nil
-                if tab == 2 { refresh() }
+                refresh()
             }
-            .onChange(of: model.revision) { _, _ in if tab == 2 && model.host?.showingSettings == true { refresh() } }
-            .onChange(of: model.busyMessage) { _, _ in if tab == 2 { refresh() } }
+            .onChange(of: model.revision) { _, _ in refresh() }
+            .onChange(of: model.busyMessage) { _, _ in refresh() }
     }
-    func refresh() {
-        usage = model.library.storageUsage()
-        var cards = 0, references = 0
-        let library = model.state
-        for card in library.cards.values where card.deletedAt == nil && library.folder(card.folderID) != nil {
-            cards += 1
-            if card.original != nil && card.image == nil { references += 1 }
-        }
-        cardCount = cards
-        referenceCount = references
-        libraryID = model.home.currentID
+    private func refresh() {
+        if tab == 2 && model.host?.showingSettings == true { storageRevision &+= 1 }
     }
     func group<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 10, content: content)
@@ -206,16 +203,21 @@ struct SettingsPanel: View {
                 SettingSwitch(
                     "登录时启动 Layer",
                     isOn: Binding(
-                        get: { autoLaunch },
+                        get: { autoLaunch ?? false },
                         set: { v in
                             do {
                                 if v { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
-                                autoLaunch = SMAppService.mainApp.status == .enabled
-                                launchProblem =
-                                    SMAppService.mainApp.status == .requiresApproval ? "请在系统设置中允许 Layer 登录时启动。" : nil
+                                let status = SMAppService.mainApp.status
+                                autoLaunch = status == .enabled
+                                launchProblem = status == .requiresApproval ? "请在系统设置中允许 Layer 登录时启动。" : nil
                             } catch { launchProblem = "无法更改登录项。请将 Layer 移至「应用程序」后重试。" }
                         })
-                )
+                ).disabled(autoLaunch == nil)
+                .task(id: navigation.presentation) {
+                    let previous = autoLaunch
+                    let enabled = await Task.detached(priority: .utility) { SMAppService.mainApp.status == .enabled }.value
+                    if !Task.isCancelled, autoLaunch == previous { autoLaunch = enabled }
+                }
                 if let launchProblem {
                     caption(launchProblem)
                     Button("打开系统登录项设置") { SMAppService.openSystemSettingsLoginItems() }
@@ -399,20 +401,23 @@ struct SettingsPanel: View {
         }.font(.system(size: 14))
     }
     var storage: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        let usage = storageInfo?.usage
+        let libraries = storageInfo?.libraries ?? []
+        let libraryID = storageInfo?.libraryID
+        return VStack(alignment: .leading, spacing: 14) {
             group {
                 HStack {
                     Label("本机存储", systemImage: "internaldrive").layerText(14, .semibold)
                     Spacer()
-                    Text("\(cardCount) 项资料").layerText(12, .medium, Ink.secondary)
+                    Text(usage.map { "\($0.cardCount) 项资料" } ?? "正在统计…").layerText(12, .medium, Ink.secondary)
                 }
                 Divider()
                 HStack {
-                    sizeLabel("图片副本", usage.images)
+                    sizeLabel("图片副本", usage?.images)
                     Divider()
-                    sizeLabel("缩略图缓存", usage.previews)
+                    sizeLabel("缩略图缓存", usage?.previews)
                     Divider()
-                    sizeLabel("最近删除", usage.trash)
+                    sizeLabel("最近删除", usage?.trash)
                 }.frame(height: 52)
                 HStack {
                     Pill("清除缓存", style: .flat, height: 31) {
@@ -433,7 +438,7 @@ struct SettingsPanel: View {
             }
             group {
                 Label("备份与恢复", systemImage: "clock.arrow.circlepath").layerText(14, .semibold)
-                if referenceCount > 0 {
+                if let referenceCount = usage?.referenceCount, referenceCount > 0 {
                     caption("有 \(referenceCount) 项资料仅引用原件。请在 Finder 里另存这些文件。")
                 }
                 HStack(spacing: 10) {
@@ -441,13 +446,13 @@ struct SettingsPanel: View {
                     Pill("从备份恢复…", "arrow.counterclockwise", style: .flat, fill: true, height: 34) { model.restoreBackup() }
                 }.disabled(model.busyMessage != nil || model.importing != 0)
                 caption(Portable.omissions + "恢复会创建独立新库。")
-                if model.home.available.count > 1 {
+                if libraries.count > 1 {
                     Divider()
                     HStack {
                         Text("当前资料库")
                         Spacer()
                         Menu {
-                            ForEach(model.home.available, id: \.id) { info in
+                            ForEach(libraries, id: \.id) { info in
                                 Button(
                                     (libraryID == info.id ? "✓  " : "") + info.date.exact + "  ·  "
                                         + info.id.uuidString.prefix(6)
@@ -460,7 +465,7 @@ struct SettingsPanel: View {
                         }.frame(width: 175)
                             .disabled(model.busyMessage != nil || model.importing > 0)
                     }
-                    if let current = model.home.available.first(where: { $0.id == libraryID }) {
+                    if let current = libraries.first(where: { $0.id == libraryID }) {
                         caption(current.date.exact + "  ·  " + current.id.uuidString.prefix(6))
                     }
                 }
@@ -475,12 +480,20 @@ struct SettingsPanel: View {
                     caption(text)
                 }
             }
+        }.task(id: storageRevision) {
+            // Coalesce notifications for a single import or library switch.
+            do { try await Task.sleep(for: .milliseconds(60)) } catch { return }
+            guard model.host?.showingSettings == true else { return }
+            let library = model.library
+            let result = await SettingsStorage.read(state: library.state, paths: library.paths, home: model.home)
+            guard !Task.isCancelled, model.library === library, model.host?.showingSettings == true else { return }
+            storageInfo = result
         }
     }
-    func sizeLabel(_ name: String, _ bytes: Int64) -> some View {
+    func sizeLabel(_ name: String, _ bytes: Int64?) -> some View {
         VStack(alignment: .leading, spacing: 5) {
             Text(name).layerText(12, .medium, Ink.secondary)
-            Text(bytes == 0 ? "0 KB" : ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)).monospacedDigit()
+            Text(bytes.map { $0 == 0 ? "0 KB" : ByteCountFormatter.string(fromByteCount: $0, countStyle: .file) } ?? "—").monospacedDigit()
                 .layerText(16, .semibold)
         }.frame(maxWidth: .infinity, alignment: .leading)
     }
