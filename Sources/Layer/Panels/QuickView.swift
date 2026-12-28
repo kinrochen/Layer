@@ -248,7 +248,10 @@ struct QuickView: View {
         switch card.kind {
         case .image:
             if let image = card.image {
-                QuickCopy(image: image, paths: model.paths)
+                QuickPicture(
+                    url: model.paths.url(image), pixels: PixelSize(width: image.pixelWidth, height: image.pixelHeight),
+                    placeholder: Thumbnails.shared.cached(image)
+                ).id(image.hash)
             }
         case .file:
             if let jump = controls.pdfJump, jump.card.id == card.id {
@@ -275,34 +278,6 @@ struct QuickView: View {
             }
         case .link:
             LinkReader(model: model, card: card)
-        }
-    }
-}
-
-private struct QuickCopy: View {
-    let image: ImageFile
-    let paths: LibraryPaths
-    @State private var picture: NSImage?
-    @State private var failed = false
-    var body: some View {
-        ZStack {
-            if let picture {
-                QuickPicture(image: picture)
-            } else if failed {
-                Label("图片副本暂不可用", systemImage: "exclamationmark.triangle")
-            } else {
-                ProgressView().controlSize(.small)
-            }
-        }.task(id: image.hash) {
-            picture = Thumbnails.shared.cached(image)
-            let file = paths.url(image)
-            let frame = await Task.detached(priority: .userInitiated) { Media.thumbnail(file, maxPixels: 5120) }.value
-            guard !Task.isCancelled else { return }
-            if let frame {
-                picture = NSImage(cgImage: frame, size: NSSize(width: frame.width, height: frame.height))
-            } else {
-                failed = true
-            }
         }
     }
 }

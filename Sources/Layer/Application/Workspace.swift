@@ -638,7 +638,9 @@ final class Workspace: ObservableObject {
         if case .preview(let id) = next, !previewSequence.contains(id) {
             previewSequence = items.map(\.id)
         }
-        if pages.isEmpty { saveView() }
+        if pages.isEmpty {
+            if case .preview = next { saveSoon() } else { saveView() }
+        }
         if next == .gallery { atlasGeneration &+= 1 }
         pages.append(next)
         formError = nil

@@ -458,13 +458,81 @@ struct BookReader: View {
         }
     }
 }
+/// ImageIO decodes are synchronous. Run one at a time off the main actor,
+/// keeping the SwiftUI task's cancellation when rapidly paging through photos.
+private actor PictureDecoder {
+    static let shared = PictureDecoder()
+
+    func read(_ url: URL, lease: FileLease?, limit: Int) -> CGImage? {
+        guard !Task.isCancelled else { return nil }
+        return withExtendedLifetime(lease) {
+            autoreleasepool { Media.thumbnail(url, maxPixels: limit) }
+        }
+    }
+}
+
 struct QuickPicture: View {
     @EnvironmentObject private var controls: PreviewControls
-    let image: NSImage
+    @Environment(\.displayScale) private var displayScale
+    let url: URL
+    let pixels: PixelSize?
+    let placeholder: NSImage?
+    var lease: FileLease?
+    var fallback: (() -> Void)?
+    @State private var rendered: NSImage?
+    @State private var loadedLimit = 0
+    @State private var failed = false
     @State private var zoom: CGFloat = 1
+
+    private func limit(in viewport: CGSize) -> Int {
+        let maximum = lease == nil ? 5120 : 4800
+        var edge = max(viewport.width, viewport.height)
+        var cap = maximum
+        if let pixels, pixels.isValid {
+            let width = CGFloat(pixels.width), height = CGFloat(pixels.height)
+            edge = max(width, height) * min(viewport.width / width, viewport.height / height)
+            cap = min(maximum, max(pixels.width, pixels.height))
+        }
+        let demand = edge * displayScale * zoom
+        let tier = [1024, 1536, 2048, 3072].first { CGFloat($0) >= demand } ?? maximum
+        return min(cap, tier)
+    }
+
+    private func load(_ limit: Int) async {
+        guard limit > loadedLimit else { return }
+        if placeholder != nil || rendered != nil {
+            // Keep the existing image visible during a pinch or a burst of arrow keys.
+            do { try await Task.sleep(for: .milliseconds(65)) } catch { return }
+        }
+        let frame = await PictureDecoder.shared.read(url, lease: lease, limit: limit)
+        guard !Task.isCancelled else { return }
+        guard let frame else {
+            if rendered == nil {
+                failed = true
+                fallback?()
+            }
+            return
+        }
+        // Keep the same aspect ratio across tiers so upgrading doesn't move the zoom anchor.
+        var size = NSSize(width: frame.width, height: frame.height)
+        if let pixels, pixels.isValid { size = NSSize(width: pixels.width, height: pixels.height) }
+        rendered = NSImage(cgImage: frame, size: size)
+        loadedLimit = limit
+    }
+
     var body: some View {
         GeometryReader { proxy in
-            DetailImage(image: image, label: "图片预览", zoom: $zoom)
+            let target = limit(in: proxy.size)
+            ZStack {
+                if let image = rendered ?? placeholder {
+                    DetailImage(image: image, label: "图片预览", zoom: $zoom)
+                } else if failed {
+                    Label("图片副本暂不可用", systemImage: "exclamationmark.triangle")
+                } else {
+                    ProgressView().controlSize(.small)
+                }
+            }
+                .task(id: target) { await load(target) }
                 .frame(width: proxy.size.width, height: proxy.size.height)
                 .onReceive(controls.action) { event in
                     if case .zoom(let delta) = event { zoom = delta == 1 ? 1 : max(1, min(10, zoom * delta)) }
@@ -495,7 +563,7 @@ struct QuickReference: View {
     @State private var retry = 0
     @State private var useSystem = false
     private enum Content {
-        case loading, missing, image(NSImage), text(DocumentText), system(FileLease)
+        case loading, missing, image(FileLease, NSImage?), text(DocumentText), system(FileLease)
         case pdf(PDFSource, PDFDocument), video(FileLease), audio(FileLease)
         case table(DocumentText, TableContent), article(LocalArticle)
     }
@@ -547,23 +615,20 @@ struct QuickReference: View {
                 return
             }
             if kind == .pdf {
-                let (source, document) = await Task.detached(priority: .userInitiated) {
-                    (PDFSource(lease), PDFDocument(url: url))
+                let result = await Task.detached(priority: .userInitiated) { () -> (PDFSource, PDFDocument)? in
+                    let source = PDFSource(lease)
+                    guard let document = PDFDocument(url: url), !document.isLocked, document.pageCount > 0 else { return nil }
+                    return (source, document)
                 }.value
-                if let document, !document.isLocked, document.pageCount > 0 {
+                if let (source, document) = result {
                     if !Task.isCancelled { file = .pdf(source, document) }
                     return
                 }
             }
-            if kind == .photo && url.pathExtension.lowercased() != "gif",
-                let image = await Task.detached(
-                    priority: .userInitiated,
-                    operation: {
-                        Media.thumbnail(url, maxPixels: 4800)
-                    }
-                ).value
-            {
-                if !Task.isCancelled { file = .image(NSImage(cgImage: image, size: .zero)) }
+            if kind == .photo && url.pathExtension.lowercased() != "gif" {
+                guard !Task.isCancelled else { return }
+                let preview = FilePreviews.shared.cached(card) ?? FilePreviews.shared.cached(card, compact: true)
+                file = .image(lease, preview?.image.map { NSImage(cgImage: $0, size: .zero) })
                 return
             }
             if kind == .audio || kind == .video {
@@ -593,7 +658,10 @@ struct QuickReference: View {
                         Pill("重新定位…", style: .accent) { model.reconnect(card.id) }
                     }
                 }
-            case .image(let image): QuickPicture(image: image)
+            case .image(let lease, let preview):
+                QuickPicture(url: lease.url, pixels: card.original?.pixels, placeholder: preview, lease: lease,
+                             fallback: { file = .system(lease) })
+                    .id(ObjectIdentifier(lease))
             case .article(let article):
                 QuickText(
                     text: article.source.contents, kind: .code, scale: model.preferences.textScale,
