@@ -18,7 +18,7 @@ struct QuickText: View {
     @State private var zoom: Double = 1
     @StateObject private var finder = PageTextSearch()
     var body: some View {
-        let largeMarkdown = kind == .markdown && text.utf8.count > 196_608
+        let largeMarkdown = kind == .markdown && text.utf8.count > NoteMarkdown.byteLimit
         let reading = raw ? nil : article
         let code = (kind == .code && reading == nil) || raw || largeMarkdown
         VStack(spacing: 0) {
@@ -45,7 +45,7 @@ struct QuickText: View {
             GeometryReader { proxy in
                 ScrollableText(
                     text: reading?.text ?? (text.isEmpty ? "空白文件" : text),
-                    size: (code ? 15 : stationery ? 21 : 17) * min(3.5, scale * zoom),
+                    size: (code ? 15 : stationery && kind != .markdown ? 21 : 17) * min(3.5, scale * zoom),
                     code: code, stationery: stationery, markdown: kind == .markdown && !code,
                     inset: code ? 26 : max(28, (proxy.size.width - 740) / 2),
                     note: note, noteLabel: noteLabel, writing: writing, article: reading,
@@ -152,7 +152,7 @@ private struct ScrollableText: NSViewRepresentable {
         if let article { return article.render(size: size, width: articleWidth, ink: ink) }
         if let writing { return writing.render(scale: size, ink: ink) }
         let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: ink, .paragraphStyle: paragraph]
-        if let note {
+        if let note, !code {
             let headline = NSMutableParagraphStyle()
             headline.paragraphSpacing = size * 1.2
             let title = (noteLabel ?? note.kind.label) + "    ·    " + note.created.exact
@@ -162,7 +162,9 @@ private struct ScrollableText: NSViewRepresentable {
                     .font: NSFont.systemFont(ofSize: max(13, size * 0.68), weight: .medium),
                     .foregroundColor: NSColor(layer: 0x80633B), .paragraphStyle: headline
                 ])
-            if text.count < 280 {
+            if markdown {
+                result.append(NoteMarkdown.render(text, size: size, dark: false))
+            } else if text.count < 280 {
                 let face = NSFont(name: "Songti SC", size: size * 1.48) ?? .systemFont(ofSize: size * 1.35)
                 var bigger = attrs
                 bigger[.font] = face
@@ -181,7 +183,7 @@ private struct ScrollableText: NSViewRepresentable {
             }
             return result
         }
-        guard markdown && text.utf8.count <= 196_608 else { return NSAttributedString(string: text, attributes: attrs) }
+        guard markdown else { return NSAttributedString(string: text, attributes: attrs) }
         let output = NSMutableAttributedString()
         var block = false
         for row in text.split(separator: "\n", omittingEmptySubsequences: false) {

@@ -306,9 +306,7 @@ struct EditorPage: View {
                             .lineSpacing(4).layerText(12, .regular, Ink.secondary)
                     } else {
                         line("标题", "留空时使用默认标题", \.title, focus: .title)
-                        if card == nil || card?.kind == .note {
-                            area("便笺", "写点什么…", \.body, focus: .body, height: 155)
-                        } else if card?.kind == .quote {
+                        if card?.kind == .quote {
                             SectionLabel("摘录原文")
                             Text(card?.body ?? "").lineLimit(5).lineSpacing(3).layerText(14, .regular, Ink.wheatText)
                                 .frame(maxWidth: .infinity, alignment: .leading).padding(13).paper(
@@ -329,12 +327,12 @@ struct EditorPage: View {
                 Spacer()
                 Text("⌘↩").layerText(13, .medium, Ink.secondary)
                 Pill(isEntry ? "提交" : "保存", style: .accent) { model.submitEditor() }
-                    .disabled((isEntry || card == nil || card?.kind == .note) && (draft?.body.stripped.isEmpty ?? true))
+                    .disabled(isEntry && (draft?.body.stripped.isEmpty ?? true))
             }.padding(15)
         }.task {
             await Task.yield()
             guard !Task.isCancelled, model.page == .draft, model.surface != .hidden else { return }
-            focus = isEntry || card == nil || card?.kind == .note ? .body : .title
+            focus = isEntry ? .body : .title
         }
     }
 }

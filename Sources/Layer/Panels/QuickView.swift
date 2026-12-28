@@ -115,7 +115,9 @@ struct QuickView: View {
                 withAnimation(Motion.ease()) { info.toggle() }
             }
             if card.folderID == model.currentID && model.state.cards[card.id] != nil {
-                ToolButton("pencil", "编辑标题与备注", point: 16) { model.startEdit(.editCard, for: card.id) }
+                ToolButton("pencil", card.kind == .note ? "编辑便笺" : "编辑标题与备注", point: 16) {
+                    model.startEdit(.editCard, for: card.id)
+                }
             }
             ToolButton("doc.on.doc", "复制  ⌘C", point: 16) { model.copy([card]) }.disabled(model.offline.contains(card.id))
             if card.kind == .file && model.offline.contains(card.id) {
@@ -262,9 +264,11 @@ struct QuickView: View {
             }
         case .note, .quote:
             VStack(spacing: 0) {
+                // Timeline entries are presented as temporary note cards, but contain plain text.
+                let saved = model.state.cards[card.id]
                 QuickText(
-                    text: card.body, kind: .text, scale: model.preferences.textScale, note: card,
-                    noteLabel: model.state.cards[card.id] == nil ? "续记" : nil)
+                    text: card.body, kind: saved?.kind == .note ? .markdown : .text,
+                    scale: model.preferences.textScale, note: card, noteLabel: saved == nil ? "续记" : nil)
                 if card.kind == .quote, let excerpt = card.pdfExcerpt {
                     PDFExcerptBar(model: model, quote: card, excerpt: excerpt)
                 }

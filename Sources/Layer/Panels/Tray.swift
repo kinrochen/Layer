@@ -21,11 +21,19 @@ struct MainView: View {
                 if kind == .board {
                     Color.black.opacity(0.35).contentShape(Rectangle()).onTapGesture { model.back() }
                 }
-                PageContent(model: model, page: page, onBoard: kind == .board)
+                let note = page == .draft && model.editingNote
+                Group {
+                    if note, let draft = model.editor {
+                        NoteEditor(model: model).id(draft.key)
+                            .clipShape(RoundedRectangle(cornerRadius: kind == .board ? 24 : 20, style: .continuous))
+                    } else {
+                        PageContent(model: model, page: page, onBoard: kind == .board)
+                    }
+                }
                     .id(page.identity)
                     .frame(
-                        maxWidth: kind == .board ? page.width : .infinity,
-                        maxHeight: kind == .board ? model.pageHeight(page, onBoard: true) : .infinity
+                        maxWidth: kind == .board ? (note ? (model.noteMode == .split ? 1120 : 872) : page.width) : .infinity,
+                        maxHeight: kind == .board ? (note ? 736 : model.pageHeight(page, onBoard: true)) : .infinity
                     )
                     .background {
                         if kind == .board {

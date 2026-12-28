@@ -182,6 +182,12 @@ final class Workspace: ObservableObject {
     @Published var returnToSearch: Location?
     @Published var editor: Draft?
     @Published var editorError: String?
+    @Published var noteMode: NoteMode = .write
+    @Published var noteDetails = false
+    var editingNote: Bool {
+        guard let editor else { return false }
+        return editor.purpose == .addNote || (editor.purpose == .editCard && state.cards[editor.id]?.kind == .note)
+    }
     @Published var formName = ""
     @Published var formError: String?
     @Published var removal: Removal?

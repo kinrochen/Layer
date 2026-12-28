@@ -394,6 +394,11 @@ public final class Library {
                 }
                 if !draft.title.stripped.isEmpty {
                     card.title = draft.title.layerTitle
+                } else if card.kind == .note {
+                    let line = card.body.layerTitle
+                    let marks = line.prefix { $0 == "#" }.count
+                    let rest = line.dropFirst(marks)
+                    card.title = (1...6).contains(marks) && rest.first == " " ? String(rest).stripped : line
                 } else if card.kind.isText {
                     card.title = card.body.layerTitle
                 }

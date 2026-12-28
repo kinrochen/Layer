@@ -394,7 +394,15 @@ extension AppDelegate {
             showSettings()
             return true
         }
-        if model.page == .draft && command && enter {
+        if model.page == .draft, model.editingNote, command, shift, key == "p" {
+            if !event.isARepeat {
+                finishPanelEditing()
+                model.noteMode = model.noteMode == .preview ? .write : .preview
+            }
+            return true
+        }
+        if model.page == .draft && command && (enter || (model.editingNote && key == "s" && !shift)) {
+            if model.editingNote && model.editor?.body.stripped.isEmpty != false { return true }
             model.submitEditor()
             return true
         }

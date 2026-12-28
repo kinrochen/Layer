@@ -149,6 +149,8 @@ extension Workspace {
         editor = draft
         capturedDraft = draft
         editorError = nil
+        noteMode = .write
+        noteDetails = false
         push(.draft)
     }
     func edit(_ path: WritableKeyPath<Draft, String>, _ value: String) {
