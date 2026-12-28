@@ -166,7 +166,8 @@ struct ClipboardHistoryView: View {
             Text("↑ ↓  选择").layerText(12, .regular, Ink.secondary)
             Spacer()
             Pill("放入暂存区  ⌘↵", "tray.and.arrow.down", height: 30) { controller.saveToInbox() }
-            Pill("复制  ↵", style: .accent, height: 30) { controller.restoreSelection() }
+            Pill("仅复制", height: 30) { controller.restoreSelection() }
+            Pill("粘贴  ↵", style: .accent, height: 30) { controller.restoreSelection(paste: true) }
         }
         .padding(.horizontal, 16).padding(.vertical, 11)
     }

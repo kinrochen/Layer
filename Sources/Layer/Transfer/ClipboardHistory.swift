@@ -38,7 +38,7 @@ final class ClipboardHistory: ObservableObject {
     @Published private(set) var isRecording = false
     @Published private(set) var issue: String?
 
-    private let board: NSPasteboard
+    let board: NSPasteboard
     private var lastChange = 0
     private var timer: Timer?
     private static let byteLimit = 32 * 1024 * 1024

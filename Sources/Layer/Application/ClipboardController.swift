@@ -30,10 +30,14 @@ final class ClipboardController: NSObject, ObservableObject, NSWindowDelegate {
     @Published private(set) var selection: UUID?
     @Published private(set) var problem: String?
     @Published var confirmingClear = false
+    private var target: ClipboardPasteTarget?
+    private var pendingPaste: Task<Void, Never>?
+    private let pasteEvents: ClipboardPasteEvents
 
-    init(host: AppDelegate, history: ClipboardHistory) {
+    init(host: AppDelegate, history: ClipboardHistory, testEvents: ClipboardPasteEvents? = nil) {
         self.host = host
         self.history = history
+        pasteEvents = host.interactiveTest || history.board.name != .general ? (testEvents ?? .disabled) : .system
     }
 
     var results: [ClipboardEntry] {
@@ -42,7 +46,8 @@ final class ClipboardController: NSObject, ObservableObject, NSWindowDelegate {
     }
 
     func selected(in list: [ClipboardEntry]) -> ClipboardEntry? {
-        if let selection, let entry = list.first(where: { $0.id == selection }) { return entry }
+        // Eviction must not turn a deliberate selection into a paste of a different item.
+        if let selection { return list.first { $0.id == selection } }
         return list.first
     }
 
@@ -56,6 +61,8 @@ final class ClipboardController: NSObject, ObservableObject, NSWindowDelegate {
         if history.isRecording { history.capture() }
         guard available else { return }
         guard panel == nil else { move(1); return }
+        pendingPaste?.cancel()
+        target = ClipboardPasteTarget()
         query = ""
         let area = screen.visibleFrame.insetBy(dx: 12, dy: 12)
         let size = NSSize(width: min(area.width, 496), height: min(area.height, 464))
@@ -98,6 +105,8 @@ final class ClipboardController: NSObject, ObservableObject, NSWindowDelegate {
     }
 
     func dismiss() {
+        pendingPaste?.cancel()
+        target = nil
         guard let window = panel else { return }
         panel = nil
         window.makeFirstResponder(nil)
@@ -146,7 +155,7 @@ final class ClipboardController: NSObject, ObservableObject, NSWindowDelegate {
     private func move(_ delta: Int) {
         let entries = results
         guard !entries.isEmpty else { return }
-        let index = entries.firstIndex(where: { $0.id == selection }) ?? 0
+        let index = entries.firstIndex(where: { $0.id == selection }) ?? (selection != nil && delta > 0 ? -1 : 0)
         selection = entries[(index + entries.count + delta) % entries.count].id
         problem = nil
         confirmingClear = false
@@ -172,11 +181,23 @@ final class ClipboardController: NSObject, ObservableObject, NSWindowDelegate {
         return list.first { $0.id == entry.id }
     }
 
-    func restoreSelection(_ entry: ClipboardEntry? = nil) {
+    func restoreSelection(_ entry: ClipboardEntry? = nil, paste: Bool = false) {
         guard let item = choice(entry) else { return }
+        let destination = target
         do {
             try history.restore(item)
+            let change = history.board.changeCount
             dismiss()
+            guard paste, let destination else { return }
+            pendingPaste = Task { @MainActor [weak self] in
+                // Give AppKit time to return keyboard focus after orderOut.
+                do { try await Task.sleep(nanoseconds: 65_000_000) } catch { return }
+                guard let self, self.panel == nil, self.available, self.history.isRecording,
+                      self.history.board.changeCount == change else { return }
+                if let message = destination.paste(from: self.history.board, events: self.pasteEvents) {
+                    self.host?.inboxReceipt.show(message, error: true)
+                }
+            }
         } catch {
             problem = error.localizedDescription
         }
@@ -219,7 +240,7 @@ final class ClipboardController: NSObject, ObservableObject, NSWindowDelegate {
         }
         if (event.keyCode == 36 || event.keyCode == 76) && (flags.isEmpty || flags == .command) {
             if !event.isARepeat {
-                if flags == .command { saveToInbox() } else { restoreSelection() }
+                if flags == .command { saveToInbox() } else { restoreSelection(paste: true) }
             }
             return true
         }

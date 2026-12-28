@@ -57,7 +57,12 @@ extension AppDelegate {
 
         func checkHistory() async throws {
             let paste = NSPasteboard.withUniqueName()
-            clipboard = ClipboardController(host: self, history: ClipboardHistory(board: paste))
+            var events: [(CGEvent, pid_t)] = []
+            var permitted = true
+            var requests = 0
+            let sink = ClipboardPasteEvents(hasAccess: { permitted }, requestAccess: { requests += 1 },
+                                           post: { events.append(($0, $1)) })
+            clipboard = ClipboardController(host: self, history: ClipboardHistory(board: paste), testEvents: sink)
             let originalKey = model.preferences.clipboardShortcut
             defer {
                 model.preferences.clipboardShortcut = originalKey
@@ -93,6 +98,36 @@ extension AppDelegate {
             }
             try check(paste.changeCount == change && model.surface == previous && !tray.isVisible
                 && model.state.list(Folder.inboxID).first?.body == "后台暂存，继续写作", "历史暂存改写了剪贴板或改变工作区")
+            // Use real focus changes and a private pasteboard, intercepting before posting to macOS.
+            func enter() async throws {
+                performShortcut(.clipboard)
+                try await wait("粘贴小窗未打开") { self.clipboard.panel?.isKeyWindow == true }
+                guard let window = clipboard.panel, let key = NSEvent.keyEvent(
+                    with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                    windowNumber: window.windowNumber, context: nil, characters: "\r", charactersIgnoringModifiers: "\r",
+                    isARepeat: false, keyCode: 36) else { throw LayerError("无法发送回车") }
+                clipboard.query = "继续写作"
+                window.sendEvent(key)
+                try check(clipboard.panel == nil, "回车后未关闭小窗")
+            }
+            try Exchange.copyString("另一条记录", to: paste)
+            try await enter()
+            try await wait("回车未生成定向粘贴") { events.count == 2 }
+            try check(events.map { $0.0.type } == [.keyDown, .keyUp] && events.allSatisfy { event, destination in
+                destination == pid && event.getIntegerValueField(.keyboardEventKeycode) == 9 && event.flags == .maskCommand
+            } && paste.string(forType: .string) == "后台暂存，继续写作" && partner.isActive && requests == 0,
+                "粘贴指令、目标进程或所选内容错误")
+            try await enter()
+            try Exchange.copyString("切勿误粘贴", to: paste)
+            try await waitForTray(160)
+            try check(events.count == 2 && paste.string(forType: .string) == "切勿误粘贴", "内容已变更仍发出粘贴")
+            permitted = false
+            try await enter()
+            try await wait("缺少权限时未提示") { requests == 1 }
+            try check(events.count == 2 && paste.string(forType: .string) == "后台暂存，继续写作"
+                && inboxReceipt.recent.last?.text.contains("⌘V") == true, "无权限时未保留复制结果")
+            inboxReceipt.hide()
+            print("QA clipboard Return directed Command-V, changed pasteboard cancellation and permission fallback passed")
             print("QA clipboard history panel preserved partner focus, clipboard and original surface passed")
         }
 

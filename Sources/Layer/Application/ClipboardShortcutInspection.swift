@@ -203,7 +203,7 @@ extension AppDelegate {
         try check(paste.writeObjects([file as NSURL]), "无法复制临时 JPEG")
         history.capture()
         try FileManager.default.removeItem(at: file)
-        try Exchange.copyString("保留当前剪贴板", to: paste)
+        try Exchange.copyString("明天 10:00 确认会场尺寸", to: paste)
         press()
         guard let image = history.entries.first(where: { $0.title == file.lastPathComponent }), image.thumbnail != nil
         else { throw LayerError("历史记录没有显示 JPEG 预览") }
@@ -212,9 +212,10 @@ extension AppDelegate {
         try key(35, "p", .command)
         try check(history.entries.first?.id == image.id && history.entries[0].isPinned
                   && clipboard.selection == image.id, "快捷键未置顶图片")
-        try Exchange.copyString("新的复制记录", to: paste)
+        let newCopy = "片头字幕改用浅色版本"
+        try Exchange.copyString(newCopy, to: paste)
         history.capture()
-        try check(history.entries.first?.id == image.id && history.entries[1].title == "新的复制记录",
+        try check(history.entries.first?.id == image.id && history.entries[1].title == newCopy,
                   "新内容打乱了置顶记录")
         try await trayShot("clipboard-photo", window: clipboard.panel, root: root)
         clipboard.query = "海报背景"
@@ -225,14 +226,48 @@ extension AppDelegate {
         await settle()
         guard let stored = model.state.list(Folder.inboxID).first(where: { $0.title == image.title })?.image,
               stored.format == "jpg", try model.paths.checkedImage(stored) == jpeg,
-              paste.string(forType: .string) == "新的复制记录", model.editor == draft else {
+              paste.string(forType: .string) == newCopy, model.editor == draft else {
             throw LayerError("原件删除后未保存原始 JPEG，或暂存覆盖了剪贴板和便笺")
         }
         print("QA clipboard image preview and inbox after deleting temporary JPEG passed")
+        // An isolated app normally avoids activating its board. For local paste,
+        // establish the same keyboard focus as a user typing into a Layer note.
+        NSApp.activate()
+        board.makeKeyAndOrderFront(nil)
+        for _ in 0..<80 {
+            if NSApp.keyWindow === board && board.isKeyWindow { break }
+            try await waitForTray(25)
+        }
+        guard NSApp.keyWindow === board, board.isKeyWindow, let input = board.firstResponder as? NSTextView,
+              input.isEditable, input.string == draft?.body else {
+            throw LayerError("便笺正文未取得本地粘贴焦点")
+        }
+        input.setSelectedRange(NSRange(location: 0, length: input.string.utf16.count))
+        press()
+        clipboard.query = "确认会场"
+        try key(36, "\r")
+        for _ in 0..<80 {
+            if input.string == "明天 10:00 确认会场尺寸" { break }
+            try await waitForTray(25)
+        }
+        print("QA clipboard local paste", "key", board.isKeyWindow, "editor", board.firstResponder === input,
+              "length", input.string.count, "manual", inboxReceipt.recent.last?.text.contains("⌘V") == true)
+        try check(input.string == "明天 10:00 确认会场尺寸" && clipboard.panel == nil,
+                  "按回车没有将选中历史粘贴到原便笺")
+        print("QA clipboard Return inserted selection into original Layer note passed")
         press()
         let count = history.entries.count
         try key(51, "\u{7f}", .command)
         try check(history.entries.count == count - 1, "删除单条记录失败")
+        if let last = history.entries.last {
+            clipboard.select(last)
+            history.remove(last.id)
+            let unchanged = paste.changeCount
+            try key(36, "\r")
+            try check(clipboard.panel != nil && paste.changeCount == unchanged, "失效选区误粘贴了其他记录")
+            try key(125, "\u{f701}")
+            try check(clipboard.selection == history.entries.first?.id, "选区失效后无法继续选择")
+        }
         clipboard.clear()
         history.capture()
         try check(history.entries.isEmpty, "清空后旧记录重新进入列表")
