@@ -83,6 +83,8 @@ extension AppDelegate {
     }
     func sleep() {
         suspended = true
+        model.imageIndexing.cancel()
+        model.cancelRecognition()
         clipboard.reset()
         paletteSampler.cancel()
         model.floatingPrompter?.close()
@@ -102,6 +104,7 @@ extension AppDelegate {
         // Locking the desktop can swallow the release of a held shortcut.
         if suspended { clipboardShortcut?.resetPress() }
         suspended = false
+        model.imageIndexing.start(model)
         if model.preferences.clipboardShortcut.enabled && !clipboard.history.isRecording {
             clipboard.history.start()
         }

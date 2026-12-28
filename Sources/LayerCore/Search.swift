@@ -36,6 +36,37 @@ public struct SearchResult: Identifiable, Equatable, Sendable {
 /// An expendable local index. Only plain metadata and committed text enter it.
 /// The dictionary is a value snapshot so queries can run off the main thread.
 public struct SearchIndex: Sendable {
+    // Vision sometimes splits adjacent Han characters across words or lines.
+    // Compile once per query, keeping punctuation and Latin words literal.
+    private struct ImageTerm {
+        let word: String
+        let separated: NSRegularExpression?
+        init(_ word: String) {
+            self.word = word
+            if word.unicodeScalars.allSatisfy(\.properties.isUnifiedIdeograph), word.count > 1 {
+                separated = try? NSRegularExpression(pattern: word.map(String.init).joined(separator: #"\s*"#))
+            } else {
+                separated = nil
+            }
+        }
+        func match(in text: String) -> Range<String.Index>? {
+            guard let separated else {
+                return text.range(of: word, options: [.caseInsensitive, .widthInsensitive])
+            }
+            guard let hit = separated.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) else { return nil }
+            return Range(hit.range, in: text)
+        }
+    }
+
+    private static func imageExcerpt(_ text: String, match: Range<String.Index>) -> String {
+        let start = text.index(match.lowerBound, offsetBy: -18, limitedBy: text.startIndex) ?? text.startIndex
+        let before = (start > text.startIndex ? "…" : "") + String(text[start..<match.lowerBound])
+        // Join only the matched words for highlighting. The original OCR text stays intact.
+        let keyword = String(text[match].prefix(110).filter { !$0.isWhitespace })
+        let preview = before + keyword + String(text[match.upperBound...].prefix(110))
+        return "图片文字 · " + String(preview.prefix(110))
+    }
+
     private struct Document: Sendable {
         let id, folderID: UUID
         let category: SearchFilter
@@ -126,35 +157,34 @@ public struct SearchIndex: Sendable {
     }
     public func find(
         _ text: String, current: UUID, scope: SearchScope = .all, filter: SearchFilter = .all,
-        includeArchived: Bool = false, limit: Int = 120, imageWords: [UUID: String] = [:]
+        includeArchived: Bool = false, limit: Int = 120, imageWords: [UUID: String] = [:], imageIndex: ImageWords? = nil
     ) -> [SearchResult] {
         let normalized = text.stripped.normalizedSearch
         let words = normalized.split(whereSeparator: \.isWhitespace).map(String.init)
         guard !words.isEmpty else { return [] }
-        var matches: [(doc: Document, score: Int)] = []
-        for stored in documents.values {
+        func recognized(_ id: UUID) -> String? { imageIndex?[id] ?? imageWords[id] }
+        let imageTerms = imageIndex == nil && imageWords.isEmpty ? [] : words.map(ImageTerm.init)
+        var matches: [(doc: Document, score: Int, imageHit: Range<String.Index>?)] = []
+        for d in documents.values {
             if Task.isCancelled { return [] }
-            guard scope == .all || stored.folderID == current,
-                active.contains(stored.folderID), (includeArchived || !archived.contains(stored.folderID)),
-                filter == .all || filter == stored.category
+            guard scope == .all || d.folderID == current,
+                active.contains(d.folderID), (includeArchived || !archived.contains(d.folderID)),
+                filter == .all || filter == d.category
             else { continue }
-            var d = stored
-            if stored.category == .image, let recognized = imageWords[stored.id] {
-                d = Document(
-                    stored.id, stored.folderID, stored.category, stored.title,
-                    stored.details + ["图片文字 · " + recognized], stored.modified)
-            }
+            var imageHit: Range<String.Index>?
             var titleOnly = d.category != .entry
             var ok = true
-            for word in words {
+            for (position, word) in words.enumerated() {
                 if d.category != .entry && d.matchTitle.contains(word) { continue }
                 titleOnly = false
-                if !d.matchBody.contains(word) {
+                if d.matchBody.contains(word) { continue }
+                guard d.category == .image, let text = recognized(d.id), let hit = imageTerms[position].match(in: text) else {
                     ok = false
                     break
                 }
+                if imageHit == nil { imageHit = hit }
             }
-            if ok { matches.append((d, titleOnly ? (d.matchTitle == normalized ? 0 : 1) : 2)) }
+            if ok { matches.append((d, titleOnly ? (d.matchTitle == normalized ? 0 : 1) : 2, imageHit)) }
         }
         matches.sort { a, b in
             if a.score != b.score { return a.score < b.score }
@@ -164,9 +194,15 @@ public struct SearchIndex: Sendable {
         }
         return matches.prefix(max(0, limit)).map { item in
             let d = item.doc
+            let excerpt: String
+            if let hit = item.imageHit, let text = recognized(d.id) {
+                excerpt = Self.imageExcerpt(text, match: hit)
+            } else {
+                excerpt = d.excerpt(for: words)
+            }
             return SearchResult(
                 id: d.id, folderID: d.folderID, category: d.category, title: d.title,
-                excerpt: d.excerpt(for: words), modified: d.modified, relevance: item.score)
+                excerpt: excerpt, modified: d.modified, relevance: item.score)
         }
     }
 }

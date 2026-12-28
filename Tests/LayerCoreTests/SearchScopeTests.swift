@@ -46,6 +46,29 @@ final class SearchScopeTests: XCTestCase {
         XCTAssertTrue(index.find("海报", current: inbox.id, scope: .currentFolder, filter: .folder).isEmpty)
     }
 
+    func testRecognizedHanCharactersAcrossGapsAndMixedMetadata() {
+        let folder = Folder(name: "设计参考")
+        let image = Card(folderID: folder.id, kind: .image, title: "截图", comment: "待整理")
+        let note = Card(folderID: folder.id, kind: .note, title: "笔记", body: "豆 包")
+        var state = LibraryState()
+        state.folders = [folder.id: folder]
+        state.cards = [image.id: image, note.id: note]
+        let index = SearchIndex(state)
+        let prefix = String(repeating: "活动资料🎬", count: 40)
+        for gap in ["", " ", "\n", "\r\n", "　"] {
+            let text = prefix + "@豆\(gap)包：网页设计 Ｆｉｇｍａ"
+            let hits = index.find("截图 待整理 豆包 FIGMA", current: folder.id, imageWords: [image.id: text])
+            XCTAssertEqual(hits.map(\.id), [image.id])
+            XCTAssertEqual(hits.first?.relevance, 2)
+            XCTAssertTrue(hits.first?.excerpt.contains("图片文字 · …") == true)
+            XCTAssertTrue(hits.first?.excerpt.contains("@豆包：网页设计") == true)
+        }
+        XCTAssertTrue(index.find("豆包", current: folder.id).isEmpty)
+        XCTAssertTrue(index.find("豆包", current: folder.id, imageWords: [note.id: "豆包", image.id: "豆、包"]).isEmpty)
+        XCTAssertTrue(index.find("DarkMode", current: folder.id, imageWords: [image.id: "Dark Mode"]).isEmpty)
+        XCTAssertTrue(index.find("图片文字", current: folder.id, imageWords: [image.id: "截图"]).isEmpty)
+    }
+
     func testArchiveToggleDoesNotWidenCurrentFolderScopeOrIncludeDeletedItems() {
         var here = Folder(name: "影展归档")
         here.archived = true

@@ -56,11 +56,38 @@ public final class Library {
     public private(set) var state: LibraryState
     public private(set) var index: SearchIndex
     public private(set) var imageWords = ImageWords()
+    public private(set) var imageRevision: UInt = 0
     public func setImageWords(_ words: [UUID: String]) throws {
         let cards = words.keys.compactMap { state.cards[$0] }.filter { state.folder($0.folderID) != nil }
         try imageWords.insert(words, for: cards, paths: paths)
     }
     public func clearImageWords() throws { try imageWords.clear(paths) }
+
+    /// Build and write the plist off the UI thread. Only the final atomic
+    /// rename and the in-memory swap belong to the library's serial writer.
+    @MainActor public func indexImageWords(_ words: [UUID: String]) async throws -> Bool {
+        let cards = words.keys.compactMap { state.cards[$0] }.filter {
+            $0.kind == .image && $0.image != nil && $0.deletedAt == nil && state.folder($0.folderID) != nil
+        }
+        guard !cards.isEmpty else { return true }
+        let snapshot = imageWords, source = paths
+        let file = source.pending.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let updated = try await Task.detached(priority: .utility) {
+            var next = snapshot
+            try next.insert(words, for: cards, paths: source, staging: file)
+            return next
+        }.value
+        try Task.checkCancellation()
+        guard imageWords.generation == snapshot.generation, cards.allSatisfy({ original in
+            guard let current = state.cards[original.id], current.deletedAt == nil,
+                  state.folder(current.folderID) != nil else { return false }
+            return current.image == original.image
+        }) else { return false }
+        try updated.publish(file, in: source)
+        imageWords = updated
+        return true
+    }
 
     private var past: [Changes] = []
     private var future: [Changes] = []
@@ -101,6 +128,11 @@ public final class Library {
         try database.commit(delta)
         state = next
         index.apply(delta)
+        if delta.cards.contains(where: {
+            $0.after?.image != nil && ($0.before?.image != $0.after?.image || $0.before?.deletedAt != $0.after?.deletedAt)
+        }) || delta.folders.contains(where: { $0.before?.deletedAt != nil && $0.after?.deletedAt == nil }) {
+            imageRevision &+= 1
+        }
         if undoable {
             past.append(delta)
             if past.count > Limits.history { past.removeFirst(past.count - Limits.history) }
@@ -176,6 +208,7 @@ public final class Library {
                     try contents.write(to: url, options: .atomic)
                     try? deletePrivate(paths.thumbnail(asset))
                     result.repaired.insert(asset.hash)
+                    imageRevision &+= 1
                 }
             }
             if !allowDuplicates, let c = available.first(where: { $0.sameContent(as: input.card) }) {

@@ -75,7 +75,12 @@ final class Workspace: ObservableObject {
     weak var host: AppDelegate?
     let home: LibraryHome
     let defaults: UserDefaults
-    var library: Library
+    var library: Library {
+        didSet {
+            imageIndexing.cancel()
+            cancelRecognition()
+        }
+    }
     let pluginStore: PluginStore
     var floatingPrompter: FloatingPrompter?
     @Published private(set) var installedPlugins: [String: InstalledPlugin] = [:]
@@ -100,6 +105,15 @@ final class Workspace: ObservableObject {
         didSet {
             guard oldValue != preferences else { return }
             preferences.save(defaults)
+            if preferences.imageText != oldValue.imageText {
+                if preferences.imageText == true {
+                    imageIndexing.start(self)
+                } else {
+                    imageIndexing.cancel()
+                    cancelRecognition()
+                }
+                if pages.contains(.search) { query() }
+            }
             host?.preferencesChanged(from: oldValue)
             if preferences.backdrop != oldValue.backdrop {
                 if preferences.backdrop != .custom { wallpaperImage = nil }
@@ -164,7 +178,11 @@ final class Workspace: ObservableObject {
     }
     var spread: [Card] { stacks.visible(items) }
     @Published var revision = 0 {
-        didSet { forgetArtwork() }
+        didSet {
+            forgetArtwork()
+            // Inbox-only imports also update revision without rebuilding the workspace.
+            imageIndexing.start(self)
+        }
     }
     @Published var selection = Set<UUID>()
     var workflowHover: UUID?
@@ -261,6 +279,7 @@ final class Workspace: ObservableObject {
     var saveTimer: DispatchWorkItem?
     var noticeTimer: DispatchWorkItem?
     @Published var recognition: String?
+    let imageIndexing = ImageTextIndexing()
     var recognitionJob: Task<Void, Never>?
     var recognitionID: UUID?
     var indexing: Task<Void, Never>?
@@ -338,6 +357,7 @@ final class Workspace: ObservableObject {
         stacks = BoardStacks(items)
         restoreWallpaper()
         reloadPlugins()
+        imageIndexing.start(self)
     }
     func refresh() {
         validatePrompter()
@@ -510,6 +530,7 @@ final class Workspace: ObservableObject {
         returnToSearch = nil
         foundEntry = nil
         indexing?.cancel()
+        search = SearchData()
         checkTask?.cancel()
         if introduction { dismissIntroduction() }
         clearNotice()

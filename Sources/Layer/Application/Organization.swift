@@ -221,18 +221,22 @@ extension Workspace {
         search.results = []
         query()
     }
-    func query(more: Bool = false) {
+    func query(more: Bool = false, refreshingImages: Bool = false) {
         indexing?.cancel()
-        search.openAfterSearch = false
-        search.pendingFocus = nil
+        let preserveFocus = refreshingImages && !search.busy && search.results.indices.contains(search.focus)
+            ? search.results[search.focus].id : nil
+        if !refreshingImages {
+            search.openAfterSearch = false
+            search.pendingFocus = nil
+        }
         search.hasMore = false
-        if !more {
+        if !more && !refreshingImages {
             search.count = 120
             search.position = 0
             search.focus = 0
         }
         let data = search, index = library.index, origin = currentID
-        let words = preferences.imageText == true ? library.imageWords.text : [:]
+        let words = preferences.imageText == true ? library.imageWords : nil
         if data.word.stripped.isEmpty {
             search.results = []
             search.busy = false
@@ -245,7 +249,7 @@ extension Workspace {
             let work = Task.detached(priority: .userInitiated) {
                 index.find(
                     data.word, current: origin, scope: data.scope, filter: data.filter, includeArchived: data.archived,
-                    limit: data.count + 1, imageWords: words)
+                    limit: data.count + 1, imageIndex: words)
             }
             let result = await withTaskCancellationHandler {
                 await work.value
@@ -255,11 +259,12 @@ extension Workspace {
             guard !Task.isCancelled, let self else { return }
             self.search.results = Array(result.prefix(data.count))
             self.search.hasMore = result.count > data.count
-            let focus = self.search.pendingFocus ?? self.search.focus
+            let kept = preserveFocus.flatMap { id in self.search.results.firstIndex { $0.id == id } }
+            let focus = self.search.pendingFocus ?? kept ?? self.search.focus
             self.search.pendingFocus = nil
             self.search.focus = min(focus, max(0, self.search.results.count - 1))
             self.search.busy = false
-            if !more { self.searchScroll?.contentView.scroll(to: .zero) }
+            if !more && !refreshingImages { self.searchScroll?.contentView.scroll(to: .zero) }
             if self.search.openAfterSearch {
                 self.search.openAfterSearch = false
                 self.openFocusedResult()

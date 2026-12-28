@@ -1,6 +1,18 @@
 import LayerCore
 import SwiftUI
 
+private struct ImageSearchStatus: View {
+    @ObservedObject var indexing: ImageTextIndexing
+    var body: some View {
+        if let progress = indexing.progress {
+            SimpleEmpty(symbol: "text.viewfinder", title: progress, detail: "识别到匹配内容后会自动显示。")
+        } else {
+            SimpleEmpty(symbol: "magnifyingglass", title: "没有找到匹配的资料",
+                        detail: indexing.issue ?? "可以减少关键词，或扩大查找范围。")
+        }
+    }
+}
+
 struct SearchPage: View {
     @ObservedObject var model: Workspace
     @FocusState private var focused: Bool
@@ -19,7 +31,8 @@ struct SearchPage: View {
         VStack(spacing: 10) {
             HStack(spacing: 7) {
                 Image(systemName: "magnifyingglass").foregroundStyle(Ink.secondary)
-                TextField("标题、摘录、网址或续记", text: parameter(\.word))
+                TextField(model.preferences.imageText == true ? "标题、摘录、网址、续记或图片文字" : "标题、摘录、网址或续记",
+                          text: parameter(\.word))
                     .textFieldStyle(.plain).focused($focused).layerText(14)
                 if model.search.busy { ProgressView().controlSize(.small) }
                 if !model.search.word.isEmpty {
@@ -71,7 +84,11 @@ struct SearchPage: View {
             }
         } else if model.search.results.isEmpty && !model.search.busy {
             ScrollView {
-                SimpleEmpty(symbol: "magnifyingglass", title: "没有找到匹配的资料", detail: "可以减少关键词，或扩大查找范围。")
+                if model.preferences.imageText == true, model.search.filter == .all || model.search.filter == .image {
+                    ImageSearchStatus(indexing: model.imageIndexing)
+                } else {
+                    SimpleEmpty(symbol: "magnifyingglass", title: "没有找到匹配的资料", detail: "可以减少关键词，或扩大查找范围。")
+                }
                 VStack(spacing: 6) {
                     if model.search.scope == .currentFolder {
                         RowAction("magnifyingglass", "搜索全部工作夹") { model.setSearchScope(.all) }
