@@ -7,6 +7,7 @@ import UniformTypeIdentifiers
 struct ClipboardEntry: Identifiable {
     let id = UUID()
     fileprivate(set) var date = Date()
+    fileprivate(set) var isPinned = false
     let inputs: [Incoming]
     let title: String
     let subtitle: String
@@ -41,6 +42,7 @@ final class ClipboardHistory: ObservableObject {
     private var lastChange = 0
     private var timer: Timer?
     private static let byteLimit = 32 * 1024 * 1024
+    private static let full = "置顶记录占满了可用空间，请取消部分置顶后再复制。"
 
     // https://nspasteboard.org/ — skip the entire copy if even one item is marked.
     private static let excluded: Set<String> = [
@@ -75,10 +77,23 @@ final class ClipboardHistory: ObservableObject {
     func clear() {
         if isRecording { lastChange = board.changeCount }
         entries.removeAll()
+        if issue == Self.full { issue = nil }
     }
 
     func remove(_ id: UUID) {
         entries.removeAll { $0.id == id }
+        if issue == Self.full { issue = nil }
+    }
+
+    func togglePin(_ id: UUID) {
+        var next = entries
+        guard let index = next.firstIndex(where: { $0.id == id }) else { return }
+        var entry = next.remove(at: index)
+        entry.isPinned.toggle()
+        let position = entry.isPinned ? 0 : next.firstIndex { !$0.isPinned && $0.date <= entry.date } ?? next.count
+        next.insert(entry, at: position)
+        entries = next
+        if issue == Self.full { issue = nil }
     }
 
     private var accessIssue: String? {
@@ -116,15 +131,27 @@ final class ClipboardHistory: ObservableObject {
     }
 
     private func promote(_ entry: ClipboardEntry) {
+        // A repeat copy or paste updates its timestamp without moving a pinned row.
+        if let index = entries.firstIndex(where: { $0.id == entry.id && $0.isPinned }) {
+            entries[index].date = entry.date
+            return
+        }
         var next = entries.filter { $0.id != entry.id }
-        next.insert(entry, at: 0)
+        let position = next.firstIndex { !$0.isPinned } ?? next.count
+        next.insert(entry, at: position)
         var size = next.reduce(0) { $0 + $1.bytes }
-        while next.count > 50 || size > Self.byteLimit { size -= next.removeLast().bytes }
+        while next.count > 50 || size > Self.byteLimit {
+            guard next.count > position + 1 else {
+                issue = Self.full
+                return
+            }
+            size -= next.removeLast().bytes
+        }
         entries = next
     }
 
     func restore(_ entry: ClipboardEntry) throws {
-        guard entries.contains(where: { $0.id == entry.id }) else { throw LayerError("这条记录已移除。") }
+        guard let entry = entries.first(where: { $0.id == entry.id }) else { throw LayerError("这条记录已移除。") }
         let values = try entry.items.map { data in
             let item = NSPasteboardItem()
             for (type, bytes) in data {

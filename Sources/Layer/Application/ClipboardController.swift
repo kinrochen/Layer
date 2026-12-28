@@ -136,6 +136,13 @@ final class ClipboardController: NSObject, ObservableObject, NSWindowDelegate {
         problem = nil
     }
 
+    func togglePin(_ entry: ClipboardEntry? = nil) {
+        guard let item = choice(entry) else { return }
+        selection = item.id
+        history.togglePin(item.id)
+        problem = nil
+    }
+
     private func move(_ delta: Int) {
         let entries = results
         guard !entries.isEmpty else { return }
@@ -202,6 +209,10 @@ final class ClipboardController: NSObject, ObservableObject, NSWindowDelegate {
             return true
         }
         if confirmingClear { return false }
+        if flags == .command && key == "p" {
+            if !event.isARepeat { togglePin() }
+            return true
+        }
         if flags.isEmpty && (event.keyCode == 125 || event.keyCode == 126) {
             move(event.keyCode == 125 ? 1 : -1)
             return true

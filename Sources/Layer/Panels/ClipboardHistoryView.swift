@@ -31,7 +31,7 @@ struct ClipboardHistoryView: View {
                     .padding(.horizontal, 18).padding(.bottom, 10)
             }
             if controller.confirmingClear {
-                empty("trash", "清空全部历史？", "系统剪贴板和已放入暂存区的资料会保留。") {
+                empty("trash", "清空全部历史？", "置顶记录也会清除。系统剪贴板和暂存区会保留。") {
                     HStack {
                         Pill("取消") { controller.confirmingClear = false }
                         Pill("清空历史", style: .accent) { controller.clear() }
@@ -102,6 +102,9 @@ struct ClipboardHistoryView: View {
             .onChange(of: current) { _, id in
                 if let id { reader.scrollTo(id) }
             }
+            .onChange(of: entries.firstIndex { $0.id == current }) { _, index in
+                if let index, let current { reader.scrollTo(current, anchor: index == 0 ? .top : nil) }
+            }
             .onChange(of: controller.panel != nil) { _, visible in
                 if visible, let id = entries.first?.id { reader.scrollTo(id, anchor: .top) }
             }
@@ -138,6 +141,10 @@ struct ClipboardHistoryView: View {
                 }
                 .contentShape(Rectangle())
             }.buttonStyle(.plain).help(item.thumbnail == nil ? "选择这条记录" : "选择并预览图片")
+            ToolButton(item.isPinned ? "pin.fill" : "pin", item.isPinned ? "取消置顶  ⌘P" : "置顶  ⌘P", side: 26, point: 14) {
+                controller.togglePin(item)
+            }
+            .foregroundStyle(item.isPinned ? Ink.accent : Ink.secondary)
             ToolButton("tray.and.arrow.down", "放入暂存区", side: 28, point: 15) { controller.saveToInbox(item) }
             if hover == item.id || selected {
                 ToolButton("xmark", "删除这条记录", side: 24, point: 11) { controller.remove(item) }

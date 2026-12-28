@@ -209,12 +209,23 @@ extension AppDelegate {
         else { throw LayerError("历史记录没有显示 JPEG 预览") }
         clipboard.select(image)
         try check(clipboard.selected(in: clipboard.results)?.id == image.id, "点击图片未选中")
+        try key(35, "p", .command)
+        try check(history.entries.first?.id == image.id && history.entries[0].isPinned
+                  && clipboard.selection == image.id, "快捷键未置顶图片")
+        try Exchange.copyString("新的复制记录", to: paste)
+        history.capture()
+        try check(history.entries.first?.id == image.id && history.entries[1].title == "新的复制记录",
+                  "新内容打乱了置顶记录")
         try await trayShot("clipboard-photo", window: clipboard.panel, root: root)
+        clipboard.query = "海报背景"
+        try key(35, "p", .command)
+        try check(clipboard.results.first?.isPinned == false && clipboard.selection == image.id,
+                  "在搜索结果取消置顶时丢失选中项")
         try key(36, "\r", .command)
         await settle()
         guard let stored = model.state.list(Folder.inboxID).first(where: { $0.title == image.title })?.image,
               stored.format == "jpg", try model.paths.checkedImage(stored) == jpeg,
-              paste.string(forType: .string) == "保留当前剪贴板", model.editor == draft else {
+              paste.string(forType: .string) == "新的复制记录", model.editor == draft else {
             throw LayerError("原件删除后未保存原始 JPEG，或暂存覆盖了剪贴板和便笺")
         }
         print("QA clipboard image preview and inbox after deleting temporary JPEG passed")
@@ -227,6 +238,7 @@ extension AppDelegate {
         try check(history.entries.isEmpty, "清空后旧记录重新进入列表")
         try Exchange.copyString("锁屏之前", to: paste)
         history.capture()
+        if let first = history.entries.first { history.togglePin(first.id) }
         sleep()
         try check(clipboard.panel == nil && !history.isRecording && history.entries.isEmpty, "锁屏未清空历史")
         try Exchange.copyString("锁屏期间", to: paste)

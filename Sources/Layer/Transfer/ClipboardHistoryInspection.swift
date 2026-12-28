@@ -82,6 +82,32 @@ extension ClipboardHistory {
         history.start()
         history.capture()
         try check(history.entries.first?.title == "样本 15", "补录了暂停期间的内容")
+        guard let oldest = history.entries.last else { throw LayerError("缺少置顶样例") }
+        history.togglePin(oldest.id)
+        for index in 51...103 {
+            try Exchange.copyString("样本 \(index)", to: board)
+            history.capture()
+        }
+        try check(history.entries.first?.id == oldest.id && history.entries.count == 50
+            && history.entries[1].title == "样本 103", "置顶被挤出历史")
+        let latest = history.entries[1]
+        history.togglePin(latest.id)
+        try Exchange.copyString(oldest.title, to: board)
+        history.capture()
+        try history.restore(oldest)
+        try check(history.entries.prefix(2).map(\.id) == [latest.id, oldest.id]
+            && history.entries[1].isPinned && history.entries.filter({ $0.title == oldest.title }).count == 1,
+                  "重复复制或恢复时置顶失效")
+        for item in history.entries where !item.isPinned { history.togglePin(item.id) }
+        try Exchange.copyString("全部置顶期间", to: board)
+        history.capture()
+        try check(history.entries.count == 50 && history.entries.allSatisfy(\.isPinned) && history.issue != nil,
+                  "全部置顶时错误淘汰记录或未告知容量不足")
+        history.togglePin(oldest.id)
+        try check(history.entries.last?.id == oldest.id && history.issue == nil, "取消置顶后顺序错误")
+        history.clear()
+        try check(history.entries.isEmpty, "清空时保留了置顶项")
+        print("QA clipboard pin order, deduplication, bounded eviction, unpin and clear passed")
         print("QA clipboard history opt-in, privacy markers, restore, search, mixed files, PNG, dedup and limits passed")
     }
 
