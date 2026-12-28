@@ -5,7 +5,7 @@ import LayerCore
 import UniformTypeIdentifiers
 
 struct ClipboardEntry: Identifiable {
-    let id = UUID()
+    fileprivate(set) var id = UUID()
     fileprivate(set) var date = Date()
     fileprivate(set) var isPinned = false
     let inputs: [Incoming]
@@ -31,20 +31,36 @@ struct ClipboardEntry: Identifiable {
     }
 }
 
-/// Session-only. Opening the panel may synchronously pick up a copy before the next timer tick.
+/// Opening the panel may synchronously pick up a copy before the next timer tick.
 @MainActor
 final class ClipboardHistory: ObservableObject {
     @Published private(set) var entries: [ClipboardEntry] = [] {
-        didSet { revision &+= 1 }
+        didSet {
+            revision &+= 1
+            if archive != nil && !isRestoring {
+                unsaved = true
+                scheduleSave()
+            }
+        }
     }
     private(set) var revision: UInt = 0
     @Published private(set) var isRecording = false
     @Published private(set) var issue: String?
+    @Published private(set) var archiveIssue: String?
+    @Published private(set) var isRestoring = false
+    private var archive: ClipboardArchive?
+    private var needsRestore = false
+    private var unsaved = false
+    private var saving: Task<Void, Never>?
+    var canClear: Bool { !isRestoring && (needsRestore || !entries.isEmpty || archiveIssue != nil) }
+    var hasPendingSave: Bool { unsaved || saving != nil }
 
     let board: NSPasteboard
     private var lastChange = 0
     private var timer: Timer?
-    private static let byteLimit = 32 * 1024 * 1024
+    private nonisolated static let byteLimit = 32 * 1024 * 1024
+    // Allow space for the binary plist's type names, record metadata and offset table.
+    nonisolated static let encodedByteLimit = byteLimit + 2 * 1024 * 1024
     private static let full = "置顶记录占满了可用空间，请取消部分置顶后再复制。"
 
     // https://nspasteboard.org/ — skip the entire copy if even one item is marked.
@@ -53,14 +69,96 @@ final class ClipboardHistory: ObservableObject {
         "com.agilebits.onepassword", "de.petermaurer.TransientPasteboardType", "com.typeit4me.clipping",
         "Pasteboard generator type", "com.apple.is-remote-clipboard"
     ]
+    private static let formats: [NSPasteboard.PasteboardType] = [
+        .string, .URL, Exchange.urlName, Exchange.webNames, .html, .rtf, .rtfd, .tabularText
+    ]
 
     init(board: NSPasteboard = .general) { self.board = board }
     deinit { timer?.invalidate() }
+
+    /// Called before starting the recorder. While disabled, don't load old
+    /// records or ask the keychain for access just to display the switch.
+    func attach(_ archive: ClipboardArchive) {
+        self.archive = archive
+        do {
+            _ = try archive.file.resourceValues(forKeys: [.fileSizeKey])
+            needsRestore = true
+        } catch CocoaError.fileReadNoSuchFile {
+            needsRestore = false
+        } catch {
+            needsRestore = true
+        }
+    }
+
+    private func loadArchive() {
+        guard let archive, needsRestore, !isRestoring else { return }
+        isRestoring = true
+        Task {
+            defer { isRestoring = false }
+            do {
+                if let snapshot = try await archive.load() { try restoreHistory(snapshot) }
+                needsRestore = false
+                archiveIssue = nil
+            } catch {
+                // Keep an unreadable archive intact instead of overwriting it
+                // with the first copy of a new session.
+                archiveIssue = "历史读取失败，已暂停记录。请检查钥匙串和磁盘后重试。"
+            }
+        }
+    }
+
+    // Keep at most one snapshot in flight. If another copy, pin or deletion
+    // arrives during the write, take just the newest state on the next pass.
+    private func scheduleSave() {
+        guard let archive, unsaved, saving == nil else { return }
+        saving = Task {
+            defer { saving = nil }
+            while unsaved && !Task.isCancelled {
+                let version = revision
+                do {
+                    try await archive.save(entries.isEmpty ? nil : snapshot())
+                    archiveIssue = nil
+                    unsaved = version != revision
+                } catch {
+                    if version != revision { continue }
+                    archiveIssue = "历史保存失败，最近的修改可能丢失。请检查钥匙串和磁盘后重试。"
+                    break
+                }
+            }
+        }
+    }
+
+    func retryArchive() {
+        if needsRestore { loadArchive() } else { scheduleSave() }
+    }
+
+    func flushArchive() async -> Bool {
+        scheduleSave()
+        while let saving { await saving.value }
+        return !unsaved
+    }
+
+    // AppKit runs a nested modal loop during terminateLater. It cannot service
+    // another main-queue task when terminate() itself was called from one.
+    func saveBeforeQuit(_ reply: @escaping @MainActor (Bool) -> Void) {
+        guard let archive else { return }
+        saving?.cancel()
+        let final = entries.isEmpty ? nil : snapshot()
+        Task.detached(priority: .userInitiated) {
+            let saved = (try? await archive.save(final)) != nil
+            let loop = CFRunLoopGetMain()
+            CFRunLoopPerformBlock(loop, RunLoop.Mode.modalPanel.rawValue as CFString) {
+                MainActor.assumeIsolated { reply(saved) }
+            }
+            CFRunLoopWakeUp(loop)
+        }
+    }
 
     func start() {
         guard !isRecording else { return }
         lastChange = board.changeCount
         isRecording = true
+        loadArchive()
         issue = accessIssue
         let timer = Timer(timeInterval: 0.25, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.capture() }
@@ -78,6 +176,8 @@ final class ClipboardHistory: ObservableObject {
     }
 
     func clear() {
+        guard !isRestoring else { return }
+        needsRestore = false
         if isRecording { lastChange = board.changeCount }
         entries.removeAll()
         if issue == Self.full { issue = nil }
@@ -113,13 +213,13 @@ final class ClipboardHistory: ObservableObject {
     }
 
     func capture() {
-        guard isRecording else { return }
+        guard isRecording, !needsRestore else { return }
         let change = board.changeCount
         guard change != lastChange else { return }
         lastChange = change
         issue = accessIssue
         guard issue == nil else { return }
-        let entry = snapshot()
+        let entry = captureEntry()
         // Pasteboard providers can run a nested event loop, including while asking permission.
         guard isRecording, lastChange == change, board.changeCount == change else { return }
         // A one-time grant can change .default to .ask even after a successful read.
@@ -143,7 +243,7 @@ final class ClipboardHistory: ObservableObject {
         let position = next.firstIndex { !$0.isPinned } ?? next.count
         next.insert(entry, at: position)
         var size = next.reduce(0) { $0 + $1.bytes }
-        while next.count > 50 || size > Self.byteLimit {
+        while next.count > Limits.history || size > Self.byteLimit {
             guard next.count > position + 1 else {
                 issue = Self.full
                 return
@@ -193,6 +293,9 @@ final class ClipboardHistory: ObservableObject {
         return bytes
     }
 
+    // ImageIO can identify HEIC bytes as HEIF. Keep that precise format on reload too.
+    private static let imageFormats = Exchange.bitmapTypes + [NSPasteboard.PasteboardType(UTType.heif.identifier)]
+
     private static func photo(_ data: Data, preview: Bool)
         -> (type: NSPasteboard.PasteboardType, dimensions: String, thumbnail: NSImage?, cost: Int)? {
         guard !data.isEmpty, data.count <= byteLimit,
@@ -203,7 +306,7 @@ final class ClipboardHistory: ObservableObject {
               let height = info[kCGImagePropertyPixelHeight] as? Int,
               height > 0, width > 0, width <= Limits.imagePixels / height else { return nil }
         let type = NSPasteboard.PasteboardType(identifier as String)
-        guard Exchange.bitmapTypes.contains(type) || type.rawValue == UTType.heif.identifier else { return nil }
+        guard imageFormats.contains(type) else { return nil }
         let rotated = (5...8).contains(info[kCGImagePropertyOrientation] as? Int ?? 1)
         let dimensions = rotated ? "\(height) × \(width)" : "\(width) × \(height)"
         guard preview else { return (type, dimensions, nil, 0) }
@@ -215,36 +318,37 @@ final class ClipboardHistory: ObservableObject {
         let file = url ?? item.string(forType: .fileURL).flatMap { URL(string: $0) }
         let name = (file?.lastPathComponent).flatMap { $0.isEmpty ? nil : $0 }
         if let name, DocumentKind(name) != .photo { return nil }
-        func snapshot(_ data: Data, original: URL?) -> ClipboardEntry? {
-            guard let image = photo(data, preview: true) else { return nil }
-            var fields = [image.type: data]
-            if let original { fields[.fileURL] = Data(original.absoluteString.utf8) }
-            let cost = fields.values.reduce(image.cost) { $0 + $1.count }
-            guard cost <= byteLimit else { return nil }
-            // Keep the copied filename searchable, but use the actual stored format
-            // when a provider supplied, e.g., PNG bytes for a missing JPEG.
-            let filename = name.flatMap { label -> String? in
-                let ext = (label as NSString).pathExtension.lowercased()
-                let format: String
-                if image.type == Exchange.jpg { format = ext == "jpeg" ? "jpeg" : "jpg" }
-                else if image.type == Exchange.heic || image.type.rawValue == UTType.heif.identifier {
-                    format = ext == "heif" ? "heif" : "heic"
-                } else { format = "png" }
-                return ext == format ? label : (label as NSString).deletingPathExtension + "." + format
-            }
-            return ClipboardEntry(inputs: [.bitmap(data, name: filename)], title: name ?? "图片", subtitle: image.dimensions,
-                                  symbol: "photo", thumbnail: image.thumbnail, items: [fields], bytes: cost)
-        }
-        if let url, let bytes = localPhoto(url), let entry = snapshot(bytes, original: url) { return entry }
+        if let url, let bytes = localPhoto(url), let entry = photoSnapshot(bytes, name: name, original: url) { return entry }
         // Browser and chat providers can include an inaccessible temporary URL
         // alongside a fully usable image. Keep the bytes, not the broken URL.
-        for type in Exchange.bitmapTypes where item.types.contains(type) {
-            if let bytes = item.data(forType: type), let entry = snapshot(bytes, original: nil) { return entry }
+        for type in imageFormats where item.types.contains(type) {
+            if let bytes = item.data(forType: type), let entry = photoSnapshot(bytes, name: name, original: nil) { return entry }
         }
         return nil
     }
 
-    private func snapshot() -> ClipboardEntry? {
+    private static func photoSnapshot(_ data: Data, name: String?, original: URL?) -> ClipboardEntry? {
+        guard let image = photo(data, preview: true) else { return nil }
+        var fields = [image.type: data]
+        if let original { fields[.fileURL] = Data(original.absoluteString.utf8) }
+        let cost = fields.values.reduce(image.cost) { $0 + $1.count }
+        guard cost <= byteLimit else { return nil }
+        // Keep the copied filename searchable, but use the actual stored format
+        // when a provider supplied, e.g., PNG bytes for a missing JPEG.
+        let filename = name.flatMap { label -> String? in
+            let ext = (label as NSString).pathExtension.lowercased()
+            let format: String
+            if image.type == Exchange.jpg { format = ext == "jpeg" ? "jpeg" : "jpg" }
+            else if image.type == Exchange.heic || image.type.rawValue == UTType.heif.identifier {
+                format = ext == "heif" ? "heif" : "heic"
+            } else { format = "png" }
+            return ext == format ? label : (label as NSString).deletingPathExtension + "." + format
+        }
+        return ClipboardEntry(inputs: [.bitmap(data, name: filename)], title: name ?? "图片", subtitle: image.dimensions,
+                              symbol: "photo", thumbnail: image.thumbnail, items: [fields], bytes: cost)
+    }
+
+    private func captureEntry() -> ClipboardEntry? {
         guard let values = board.pasteboardItems, !values.isEmpty, values.count <= Limits.count,
               !values.contains(where: { $0.types.contains { Self.excluded.contains($0.rawValue) } })
         else { return nil }
@@ -256,6 +360,10 @@ final class ClipboardHistory: ObservableObject {
             return photo
         }
         guard urls.count == files else { return nil }
+        return Self.makeEntry(values, urls: urls)
+    }
+
+    private static func makeEntry(_ values: [NSPasteboardItem], urls: [URL]) -> ClipboardEntry? {
         var fileIndex = 0
         var inputs: [Incoming] = []
         var items: [[NSPasteboard.PasteboardType: Data]] = []
@@ -265,6 +373,7 @@ final class ClipboardHistory: ObservableObject {
         for item in values {
             let types = item.types
             if types.contains(.fileURL) {
+                guard urls.indices.contains(fileIndex) else { return nil }
                 let url = urls[fileIndex]
                 fileIndex += 1
                 let data = Data(url.absoluteString.utf8)
@@ -273,11 +382,8 @@ final class ClipboardHistory: ObservableObject {
                 bytes += data.count
                 continue
             }
-            let image = Exchange.bitmapTypes.first(where: types.contains)
+            let image = imageFormats.first(where: types.contains)
             var fields: [NSPasteboard.PasteboardType: Data] = [:]
-            let formats: [NSPasteboard.PasteboardType] = [
-                .string, .URL, Exchange.urlName, Exchange.webNames, .html, .rtf, .rtfd, .tabularText
-            ]
             for type in formats + [image].compactMap({ $0 }) where types.contains(type) {
                 guard let data = item.data(forType: type), !data.isEmpty else { continue }
                 bytes += data.count
@@ -334,5 +440,113 @@ final class ClipboardHistory: ObservableObject {
         }
         return ClipboardEntry(inputs: inputs, title: title, subtitle: detail, symbol: symbol,
                               thumbnail: thumbnail, items: items, bytes: bytes)
+    }
+}
+
+extension ClipboardHistory {
+    // Only serialize representations accepted by capture(). Thumbnails, search text
+    // and Incoming values are derived again without contacting the original provider.
+    struct Snapshot: Codable, Sendable {
+        private let version: Int
+        fileprivate let records: [Record]
+
+        fileprivate struct Record: Codable, Sendable {
+            let id: UUID
+            let date: Date
+            let isPinned: Bool
+            let photoName: String?
+            let items: [[String: Data]]
+
+            init(_ entry: ClipboardEntry) {
+                id = entry.id
+                date = entry.date
+                isPinned = entry.isPinned
+                // A temporary URL may already be gone when its companion image is captured.
+                if entry.inputs.count == 1, case .bitmap(_, .some, _) = entry.inputs.first {
+                    photoName = entry.title
+                } else {
+                    photoName = nil
+                }
+                items = entry.items.map { fields in
+                    Dictionary(uniqueKeysWithValues: fields.map { ($0.key.rawValue, $0.value) })
+                }
+            }
+        }
+
+        fileprivate init(entries: [ClipboardEntry]) {
+            version = 1
+            records = entries.map(Record.init)
+        }
+
+        func encoded() throws -> Data {
+            let encoder = PropertyListEncoder()
+            encoder.outputFormat = .binary
+            let data = try encoder.encode(self)
+            guard data.count <= ClipboardHistory.encodedByteLimit else { throw LayerError("剪贴板历史超出保存上限。") }
+            return data
+        }
+
+        init(data: Data) throws {
+            guard data.count <= ClipboardHistory.encodedByteLimit else { throw LayerError("剪贴板历史超出读取上限。") }
+            self = try PropertyListDecoder().decode(Self.self, from: data)
+            guard version == 1, records.count <= Limits.history else { throw LayerError("剪贴板历史格式不受支持。") }
+        }
+    }
+
+    func snapshot() -> Snapshot { Snapshot(entries: entries) }
+
+    func restoreHistory(_ snapshot: Snapshot) throws {
+        let invalid = LayerError("无法读取剪贴板历史。")
+        guard entries.isEmpty else { throw invalid }
+        var restored: [ClipboardEntry] = []
+        var ids = Set<UUID>()
+        var remaining = Self.byteLimit
+        for record in snapshot.records {
+            guard ids.insert(record.id).inserted, record.date.timeIntervalSinceReferenceDate.isFinite,
+                  !record.isPinned || restored.last?.isPinned != false,
+                  var entry = Self.archivedEntry(record, budget: remaining), entry.bytes <= remaining
+            else { throw invalid }
+            entry.id = record.id
+            entry.date = record.date
+            entry.isPinned = record.isPinned
+            remaining -= entry.bytes
+            restored.append(entry)
+        }
+        // Publish once, only after checking the whole archive. Never update the system pasteboard.
+        entries = restored
+    }
+
+    private static func archivedEntry(_ record: Snapshot.Record, budget: Int) -> ClipboardEntry? {
+        guard (1...Limits.count).contains(record.items.count) else { return nil }
+        let allowed = formats + imageFormats + [.fileURL]
+        var remaining = budget
+        var values: [NSPasteboardItem] = []
+        var urls: [URL] = []
+        for fields in record.items {
+            let item = NSPasteboardItem()
+            for (rawType, bytes) in fields {
+                let type = NSPasteboard.PasteboardType(rawType)
+                guard allowed.contains(type), !excluded.contains(rawType), !bytes.isEmpty,
+                      bytes.count <= remaining, item.setData(bytes, forType: type) else { return nil }
+                remaining -= bytes.count
+                if type == .fileURL {
+                    guard let url = URL(dataRepresentation: bytes, relativeTo: nil), url.isFileURL else { return nil }
+                    urls.append(url)
+                }
+            }
+            values.append(item)
+        }
+        let entry: ClipboardEntry?
+        if let name = record.photoName {
+            guard values.count == 1, DocumentKind(name) == .photo,
+                  let type = imageFormats.first(where: values[0].types.contains), let bytes = record.items[0][type.rawValue]
+            else { return nil }
+            // Never reopen a file on launch. It may now point to an entirely different image.
+            entry = photoSnapshot(bytes, name: name, original: urls.first)
+        } else {
+            entry = makeEntry(values, urls: urls)
+        }
+        guard let entry, Snapshot.Record(entry).items == record.items else { return nil }
+        return entry
     }
 }

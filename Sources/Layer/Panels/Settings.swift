@@ -335,7 +335,7 @@ struct SettingsPanel: View {
         } else if action == .toggle {
             caption("点按组合键可修改。空间在后台时，按快捷键或单击菜单栏图标可回到原处。")
         } else {
-            caption("开启后在本机内存保留最近 50 条复制记录，锁屏、退出或关闭时清空。")
+            caption("最近 50 条记录在本机加密保存。退出后保留，锁屏或关闭时暂停记录。可在历史小窗中清空。")
         }
         if action == .clipboard, binding.enabled {
             caption("再按快捷键或用 ↑↓ 选择预览。单击记录或按回车粘贴，⌘↵ 暂存，⌘P 置顶。")

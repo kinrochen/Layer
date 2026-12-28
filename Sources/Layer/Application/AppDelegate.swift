@@ -67,6 +67,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     var showingSettings = false
     var switching = false
     var suspended = false
+    enum Suspension { case sleep, screenLock, inactiveSession }
+    var suspensions = Set<Suspension>()
     var interactiveTest = false
     // Scripted view checks supply their own inputs. A user's click in a different
     // application must not collapse the window being sampled or move their focus.
@@ -139,6 +141,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             model.host = self
             createWindows()
             if !interactiveTest {
+                clipboard.history.attach(ClipboardArchive(root: home.root))
                 makeMenus()
                 installShortcuts()
                 edges = EdgeController(model: model)
@@ -594,14 +597,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         guard let model else { return .terminateNow }
         model.flush()
         #if DEBUG || LAYER_QA
-        if interactiveTest && ProcessInfo.processInfo.environment["LAYER_QA_LIVE"] == nil { return .terminateNow }
+        if interactiveTest && ProcessInfo.processInfo.environment["LAYER_QA_LIVE"] == nil
+            && !clipboard.history.hasPendingSave { return .terminateNow }
         #endif
         if model.importing > 0 || model.busyMessage != nil || model.editorError != nil || model.interruptedDraft != nil
             || model.report?.pending != nil || model.reportHistory.contains(where: { $0.pending != nil })
         {
             if !confirm("仍有内容未保存", detail: "立即退出会中断未完成的操作。已保存的资料会保留，原件不受影响。", action: "仍然退出") { return .terminateCancel }
         }
-        return .terminateNow
+        let history = clipboard.history
+        history.capture()
+        guard history.hasPendingSave else { return .terminateNow }
+        clipboard.reset()
+        history.saveBeforeQuit { [self] saved in
+            let quit = saved || confirm("剪贴板历史尚未保存",
+                detail: "退出会丢失最近的修改。可以取消退出，检查钥匙串和磁盘后重试。", action: "仍然退出")
+            if !quit && !suspended && model.preferences.clipboardShortcut.enabled { history.start() }
+            sender.reply(toApplicationShouldTerminate: quit)
+        }
+        return .terminateLater
     }
     func applicationWillTerminate(_ notification: Notification) {
         clipboard.reset()

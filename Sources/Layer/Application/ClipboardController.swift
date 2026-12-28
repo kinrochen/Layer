@@ -157,7 +157,6 @@ final class ClipboardController: NSObject, ObservableObject, NSWindowDelegate {
     func reset() {
         dismiss()
         history.stop()
-        history.clear()
     }
 
     func enable() {

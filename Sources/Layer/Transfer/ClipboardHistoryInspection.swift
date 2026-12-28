@@ -43,6 +43,12 @@ extension ClipboardHistory {
         guard let mixed = history.entries.first, mixed.inputs.count == 2, mixed.matches("example.org") else {
             throw LayerError("剪贴板历史 · 未保留混合内容")
         }
+        let reopened = try inspectSnapshot(history)
+        try check(reopened.entries.first?.inputs.count == 2 && reopened.entries.first?.matches("example.org") == true
+            && reopened.entries.last?.matches("needle") == true, "重启后混合记录或全文检索失效")
+        try reopened.restore(first)
+        try check(board.string(forType: .html) == "<b>第一行</b>", "重启后富文本格式丢失")
+        try inspectInvalidSnapshot(history)
         try history.restore(first)
         let restored = board.changeCount
         history.capture()
@@ -62,6 +68,8 @@ extension ClipboardHistory {
         bitmap.setData(png, forType: .png)
         try write([bitmap])
         guard let photo = history.entries.first, photo.thumbnail != nil else { throw LayerError("图片预览缺失") }
+        let bitmapHistory = try inspectSnapshot(history)
+        try check(bitmapHistory.entries.first?.thumbnail != nil, "重启后位图预览缺失")
         try history.restore(photo)
         try check(board.data(forType: .png) == png, "未恢复原始图片")
         history.clear()
@@ -98,6 +106,11 @@ extension ClipboardHistory {
         try check(history.entries.prefix(2).map(\.id) == [latest.id, oldest.id]
             && history.entries[1].isPinned && history.entries.filter({ $0.title == oldest.title }).count == 1,
                   "重复复制或恢复时置顶失效")
+        let restoredHistory = try inspectSnapshot(history)
+        restoredHistory.start()
+        restoredHistory.capture()
+        restoredHistory.stop()
+        try check(restoredHistory.entries.map(\.id) == history.entries.map(\.id), "重启后重复采集了剪贴板")
         for item in history.entries where !item.isPinned { history.togglePin(item.id) }
         try Exchange.copyString("全部置顶期间", to: board)
         history.capture()
@@ -107,8 +120,52 @@ extension ClipboardHistory {
         try check(history.entries.last?.id == oldest.id && history.issue == nil, "取消置顶后顺序错误")
         history.clear()
         try check(history.entries.isEmpty, "清空时保留了置顶项")
+        _ = try inspectSnapshot(history)
+        print("QA clipboard snapshot round trip, pinned order, rich text, invalid archives and clear passed")
         print("QA clipboard pin order, deduplication, bounded eviction, unpin and clear passed")
         print("QA clipboard history opt-in, privacy markers, restore, search, mixed files, PNG, dedup and limits passed")
+    }
+
+    private static func inspectSnapshot(_ source: ClipboardHistory) throws -> ClipboardHistory {
+        let change = source.board.changeCount
+        let data = try source.snapshot().encoded()
+        let reopened = ClipboardHistory(board: source.board)
+        try reopened.restoreHistory(Snapshot(data: data))
+        guard !reopened.isRecording, source.board.changeCount == change,
+              reopened.entries.map(\.id) == source.entries.map(\.id),
+              reopened.entries.map(\.date) == source.entries.map(\.date),
+              reopened.entries.map(\.isPinned) == source.entries.map(\.isPinned),
+              reopened.entries.map(\.title) == source.entries.map(\.title),
+              reopened.entries.map(\.subtitle) == source.entries.map(\.subtitle)
+        else { throw LayerError("剪贴板历史 · 重启后记录信息或系统剪贴板发生变化") }
+        return reopened
+    }
+
+    private static func inspectInvalidSnapshot(_ source: ClipboardHistory) throws {
+        let data = try source.snapshot().encoded()
+        guard var archive = try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
+              var rows = archive["records"] as? [[String: Any]], rows.count == 2,
+              var items = rows[1]["items"] as? [[String: Data]], !items.isEmpty
+        else { throw LayerError("剪贴板历史 · 无法准备异常快照") }
+        func reject(_ archive: [String: Any]) throws {
+            let data = try PropertyListSerialization.data(fromPropertyList: archive, format: .binary, options: 0)
+            let reopened = ClipboardHistory(board: source.board)
+            do {
+                try reopened.restoreHistory(Snapshot(data: data))
+            } catch {
+                if reopened.entries.isEmpty { return }
+            }
+            throw LayerError("剪贴板历史 · 异常快照被部分或全部载入")
+        }
+        archive["version"] = 999
+        try reject(archive)
+        archive["version"] = 1
+        archive["records"] = Array(repeating: rows[0], count: Limits.history + 1)
+        try reject(archive)
+        items[0]["org.nspasteboard.ConcealedType"] = Data([1])
+        rows[1]["items"] = items
+        archive["records"] = rows
+        try reject(archive)
     }
 
     private static func inspectPhotos(_ image: CGImage, png: Data) throws {
@@ -151,11 +208,23 @@ extension ClipboardHistory {
               case .bitmap(let fallbackData, let fallbackName, _) = fallback.inputs.first,
               fallbackData == png, fallbackName == "临时照片.png"
         else { throw LayerError("剪贴板历史 · 无法访问 JPEG 时没有使用随附的 PNG") }
+        _ = try inspectSnapshot(history)
+        try png.write(to: url)
+        let reopened = try inspectSnapshot(history)
+        guard let old = reopened.entries.first(where: { $0.id == photo.id }), old.thumbnail != nil,
+              case .bitmap(let saved, let filename, _) = old.inputs.first, saved == jpeg, filename == photo.title,
+              case .bitmap(let companion, let label, _) = reopened.entries.first?.inputs.first,
+              companion == png, label == fallbackName
+        else { throw LayerError("剪贴板历史 · 重启后原图被替换或随附图片丢失") }
+        try FileManager.default.removeItem(at: url)
         // The URL might not be vended at all. Simulate AppKit returning no NSURL,
         // independently of whether the current system still supplies the deleted path.
         guard let item = board.pasteboardItems?.first, let denied = Self.photoEntry(item, url: nil),
               denied.thumbnail != nil, case .bitmap(let data, _, _) = denied.inputs.first, data == png
         else { throw LayerError("剪贴板历史 · 缺少 NSURL 时丢失附带的 PNG") }
+        try reopened.restore(old)
+        guard board.data(forType: Exchange.jpg) == jpeg, board.pasteboardItems?.first?.types.contains(.fileURL) == false
+        else { throw LayerError("剪贴板历史 · 重启后无法粘贴原图快照") }
         try history.restore(fallback)
         guard board.data(forType: .png) == png, board.pasteboardItems?.first?.types.contains(.fileURL) == false
         else { throw LayerError("剪贴板历史 · 位图回退仍携带失效地址") }

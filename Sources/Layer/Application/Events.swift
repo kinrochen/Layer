@@ -49,11 +49,11 @@ extension AppDelegate {
             app.status?.button?.toolTip = app.statusHint
         }
         observe(workspace, NSWorkspace.willSleepNotification) { $0.sleep() }
-        observe(workspace, NSWorkspace.sessionDidResignActiveNotification) { $0.sleep() }
+        observe(workspace, NSWorkspace.sessionDidResignActiveNotification) { $0.sleep(.inactiveSession) }
         observe(workspace, NSWorkspace.didWakeNotification) { $0.wake() }
-        observe(workspace, NSWorkspace.sessionDidBecomeActiveNotification) { $0.wake() }
-        observe(session, Notification.Name("com.apple.screenIsLocked")) { $0.sleep() }
-        observe(session, Notification.Name("com.apple.screenIsUnlocked")) { $0.wake() }
+        observe(workspace, NSWorkspace.sessionDidBecomeActiveNotification) { $0.wake(.inactiveSession) }
+        observe(session, Notification.Name("com.apple.screenIsLocked")) { $0.sleep(.screenLock) }
+        observe(session, Notification.Name("com.apple.screenIsUnlocked")) { $0.wake(.screenLock) }
         observe(workspace, NSWorkspace.didMountNotification) { $0.model.checkOriginals() }
         observe(workspace, NSWorkspace.didUnmountNotification) { $0.model.checkOriginals() }
         observe(workspace, NSWorkspace.accessibilityDisplayOptionsDidChangeNotification) { app in
@@ -81,7 +81,9 @@ extension AppDelegate {
             self.clickMonitor = nil
         }
     }
-    func sleep() {
+    func sleep(_ reason: Suspension = .sleep) {
+        suspensions.insert(reason)
+        guard !suspended else { return }
         suspended = true
         model.imageIndexing.cancel()
         model.cancelRecognition()
@@ -100,7 +102,10 @@ extension AppDelegate {
         closeAuxiliary()
         edges?.stop()
     }
-    func wake() {
+    func wake(_ reason: Suspension = .sleep) {
+        // Waking the machine doesn't necessarily unlock the screen.
+        suspensions.remove(reason)
+        guard suspensions.isEmpty else { return }
         // Locking the desktop can swallow the release of a held shortcut.
         if suspended { clipboardShortcut?.resetPress() }
         suspended = false

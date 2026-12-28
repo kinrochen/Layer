@@ -41,6 +41,8 @@ extension AppDelegate {
                 case "export-preview": try inspectExportPreview()
                 case "pdf-excerpt": try await inspectPDFExcerpt(root)
                 case "shortcut": try inspectShortcutRecording()
+                case "clipboard-save": try await inspectClipboardArchive(root, reopen: false)
+                case "clipboard-reopen": try await inspectClipboardArchive(root, reopen: true)
                 case "clipboard-history", "inbox-shortcut": try await inspectClipboardShortcut()
                 case "note-editor": try await inspectNoteEditor(root)
                 case "intake": try await inspectIntake()

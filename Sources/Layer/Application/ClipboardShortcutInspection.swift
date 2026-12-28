@@ -313,18 +313,31 @@ extension AppDelegate {
         try Exchange.copyString("锁屏之前", to: paste)
         history.capture()
         if let first = history.entries.first { history.togglePin(first.id) }
+        let pinned = history.entries.first?.id
+        sleep(.screenLock)
         sleep()
-        try check(clipboard.panel == nil && !history.isRecording && history.entries.isEmpty, "锁屏未清空历史")
+        try check(clipboard.panel == nil && !history.isRecording && history.entries.count == 1
+                  && history.entries.first?.isPinned == true, "锁屏未暂停记录或丢失置顶项")
         try Exchange.copyString("锁屏期间", to: paste)
         wake()
+        try check(!history.isRecording && suspended, "唤醒但未解锁时提前恢复记录")
+        wake(.screenLock)
         history.capture()
-        try check(history.isRecording && history.entries.isEmpty, "唤醒时读取了锁屏期间的内容")
+        try check(history.isRecording && history.entries.map(\.id) == [pinned], "唤醒时读取了锁屏期间的内容")
         try Exchange.copyString("关闭之前", to: paste)
         press()
         model.preferences.clipboardShortcut.enabled = false
-        try check(!history.isRecording && history.entries.isEmpty && clipboard.panel == nil
+        try check(!history.isRecording && history.entries.count == 2 && clipboard.panel == nil
             && !Preferences.load(model.defaults).clipboardShortcut.enabled && model.preferences.shortcut == toggle,
-            "停用未清空或改变了 Layer 唤起键")
+            "停用后历史丢失或改变了 Layer 唤起键")
+        try Exchange.copyString("关闭期间", to: paste)
+        model.preferences.clipboardShortcut.enabled = true
+        history.capture()
+        try check(history.entries.count == 2 && history.entries.first?.id == pinned
+            && history.entries.last?.title == "关闭之前", "重新启用时补录或置顶项顺序变化")
+        model.preferences.clipboardShortcut.enabled = false
+        clipboard.clear()
+        try check(!history.isRecording && history.entries.isEmpty, "关闭后不能主动清空")
         print("QA clipboard queue, pinned tray, draft, duplicate, deletion, clear, lock, wake and opt-out passed")
     }
 }

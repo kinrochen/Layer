@@ -49,13 +49,19 @@ struct ClipboardHistoryView: View {
                         .padding(.leading, 4)
                 }
                 Spacer()
-                if !history.entries.isEmpty, !controller.confirmingClear, !controller.showingPasteHelp {
+                if history.canClear, !controller.confirmingClear, !controller.showingPasteHelp {
                     ToolButton("trash", "清空历史", side: 28, point: 14) { controller.confirmingClear = true }
                 }
                 ToolButton("gearshape", "剪贴板设置", side: 28, point: 15) { controller.settings() }
                 ToolButton("xmark", "关闭  Esc", side: 28, point: 13) { controller.dismiss() }
             }.padding(.leading, 19).padding(.trailing, 12).padding(.vertical, 12)
-            if let issue = controller.problem ?? history.issue {
+            if let issue = history.archiveIssue {
+                HStack {
+                    Text(issue).layerText(13, .medium, Ink.warning)
+                    Spacer()
+                    Pill("重试", height: 28) { history.retryArchive() }
+                }.padding(.horizontal, 18).padding(.bottom, 10)
+            } else if let issue = controller.problem ?? history.issue {
                 Text(issue).layerText(13, .medium, Ink.warning).frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 18).padding(.bottom, 10)
             }
@@ -68,13 +74,20 @@ struct ClipboardHistoryView: View {
                         Pill("清空历史", style: .accent) { controller.clear() }
                     }
                 }
+            } else if history.isRestoring {
+                Spacer()
+                ProgressView("正在恢复剪贴板历史…")
+                Spacer()
             } else if !history.isRecording {
-                empty("doc.on.clipboard", "从下一次复制开始", "开启后，最近 50 条记录只保留在本机内存中。\n锁屏、退出 Layer 或关闭历史时清空。") {
+                empty("doc.on.clipboard", history.canClear ? "剪贴板历史已暂停" : "从下一次复制开始",
+                      "最近 50 条记录在本机加密保存。\n关闭期间不记录新内容，重新开启后可查看已有记录。") {
                     Pill("开启剪贴板历史", style: .accent) { controller.enable() }
                 }
             } else {
                 search
-                if history.entries.isEmpty {
+                if history.entries.isEmpty, history.archiveIssue != nil {
+                    empty("lock", "历史暂不可用", "重新读取前，已保存的记录会原样保留。") { EmptyView() }
+                } else if history.entries.isEmpty {
                     empty("square.on.square", "还没有复制记录", "在其他应用复制文字、链接、图片或文件后，\n按快捷键回来查看。") { EmptyView() }
                 } else if entries.isEmpty {
                     empty("magnifyingglass", "没有找到匹配的记录", "换个关键词，或清除搜索查看全部。") {
