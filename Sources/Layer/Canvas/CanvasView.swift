@@ -711,6 +711,7 @@ final class CanvasView: NSView {
 
 extension CanvasView {
     func stopPlugins(id: String? = nil) {
+        if let id, model?.floatingPrompter?.runtime.pluginID == id { model?.floatingPrompter?.close() }
         for (key, tile) in pluginTiles where id == nil || tile.runtime?.pluginID == id ||
             model?.state.pluginInstances[tile.placement.instanceID]?.pluginID == id {
             tile.stop()

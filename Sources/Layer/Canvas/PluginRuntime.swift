@@ -36,14 +36,22 @@ final class PluginRuntime: NSObject, WKScriptMessageHandlerWithReply, WKNavigati
         paths = model.paths
     }
 
+    // Only an explicit transfer of this exact session can outlive the board.
     private var active: PluginInstance? {
-        guard !closed, let model, model.surface == .board, model.page == nil, model.host?.suspended != true,
-            model.paths == paths, model.currentID == folder, !model.current.archived,
+        guard !closed, let model, model.host?.suspended == false, model.paths == paths,
+            model.floatingPrompter?.runtime === self ||
+                (model.surface == .board && model.page == nil && model.currentID == folder),
+            model.state.folder(folder)?.archived == false,
             let place = model.state.activePlugin(placement), place.folderID == folder, place.instanceID == instance,
             let record = model.state.pluginInstances[instance], record.pluginID == pluginID,
             let tool = model.installedPlugins[pluginID], tool.installation == installation, tool.enabled,
             model.pluginGrants[pluginID] == installation else { return nil }
         return record
+    }
+
+    var canUseBundledAction: Bool {
+        guard ready, active != nil, let tool = model?.installedPlugins[pluginID] else { return false }
+        return BundledPlugin.matches(tool)
     }
 
     // Compile once for all views. Permit only the in-memory document and module.

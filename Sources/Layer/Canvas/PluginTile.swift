@@ -39,6 +39,7 @@ final class PluginTile: NSView {
     var model: Workspace? { canvas?.model }
     private let chrome: NSHostingView<ToolChrome>
     private let menuButton = NSButton()
+    private let toolButton = NSButton()
     private let grip = NSImageView()
     private let fallback = NSButton()
     private var selected = false
@@ -79,6 +80,14 @@ final class PluginTile: NSView {
         menuButton.toolTip = "复用、移动或移除插件"
         menuButton.setAccessibilityLabel("插件选项")
         addSubview(menuButton)
+        toolButton.isBordered = false
+        toolButton.contentTintColor = .controlAccentColor
+        toolButton.imagePosition = .imageLeading
+        toolButton.imageScaling = .scaleProportionallyDown
+        toolButton.target = self
+        toolButton.action = #selector(useTool)
+        toolButton.isHidden = true
+        addSubview(toolButton)
         grip.image = NSImage(systemSymbolName: "arrow.down.right", accessibilityDescription: "调整大小")
         grip.contentTintColor = .secondaryLabelColor
         grip.toolTip = "拖动调整尺寸"
@@ -136,6 +145,8 @@ final class PluginTile: NSView {
         var prompt: String?
         if miniature || model.current.archived {
             if !miniature { prompt = "已归档 · 暂停运行" }
+        } else if model.floatingPrompter?.runtime.instance == p.instanceID {
+            prompt = "提词器已置顶 · 显示悬浮窗"
         } else if let tool {
             if !tool.enabled { prompt = "已停用 · 启用" }
             else if model.pluginGrants[tool.id] != tool.installation { prompt = "允许使用数据…" }
@@ -159,7 +170,24 @@ final class PluginTile: NSView {
         fallback.isHidden = prompt == nil
         fallback.title = prompt ?? ""
         fallback.isEnabled = !model.current.archived
+        let floating = model.floatingPrompter?.runtime.instance == p.instanceID
+        if !miniature, !model.current.archived, floating || runtime?.canUseBundledAction == true,
+           instance.pluginID == "studio.chen.teleprompter" {
+            configureTool(floating ? "收回" : "置顶", symbol: floating ? "pin.slash" : "pin",
+                          help: floating ? "暂停并收回提词器" : "悬浮置顶，切换应用后继续提词")
+        } else {
+            toolButton.isHidden = true
+        }
         layoutContents()
+    }
+    private func configureTool(_ title: String, symbol: String, help: String) {
+        toolButton.isHidden = false
+        if toolButton.title != title {
+            toolButton.title = title
+            toolButton.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+            toolButton.toolTip = help
+            toolButton.setAccessibilityLabel(help)
+        }
     }
     private func layoutContents() {
         chrome.frame = bounds
@@ -180,6 +208,10 @@ final class PluginTile: NSView {
         }
         fallback.frame = content
         menuButton.frame = CGRect(x: bounds.width - h, y: 0, width: h, height: h)
+        if !toolButton.isHidden {
+            toolButton.font = .systemFont(ofSize: 12 * zoom, weight: .medium)
+            toolButton.frame = CGRect(x: bounds.width - h - 64 * zoom, y: 0, width: 64 * zoom, height: h)
+        }
         grip.frame = CGRect(x: bounds.width - 21, y: bounds.height - 21, width: 15, height: 15)
         menuButton.isHidden = miniature || (!hover && !selected)
         grip.isHidden = miniature || !selected || atFront
@@ -191,10 +223,37 @@ final class PluginTile: NSView {
     }
     @objc private func resolve() {
         guard let model, let instance = model.state.pluginInstances[placement.instanceID] else { return }
+        if let floating = model.floatingPrompter, floating.runtime.instance == placement.instanceID {
+            floating.show()
+            return
+        }
         guard let tool = model.installedPlugins[instance.pluginID] else { model.installLocalPlugin(); return }
         if !tool.enabled { model.setPluginEnabled(tool, true) }
         else if model.pluginGrants[tool.id] != tool.installation { _ = model.authorizePlugin(tool) }
         else { failure = nil; canvas?.needsDisplay = true }
+    }
+    @objc func useTool() {
+        guard let model, !model.enteringSheet, !model.current.archived else { return }
+        if let floating = model.floatingPrompter, floating.runtime.instance == placement.instanceID {
+            floating.requestClose()
+            return
+        }
+        guard let runtime, runtime.canUseBundledAction, runtime.pluginID == "studio.chen.teleprompter" else { return }
+        if let floating = model.floatingPrompter {
+            floating.show()
+            model.inform("已有提词器置顶，请先收回当前悬浮窗")
+            return
+        }
+        guard let floating = FloatingPrompter(runtime: runtime, onClose: { [weak model] closed in
+            guard let model, model.floatingPrompter === closed else { return }
+            model.floatingPrompter = nil
+            model.canvas?.needsDisplay = true
+        }) else { return }
+        // Hand off the live view before the next canvas render can dispose of this tile.
+        self.runtime = nil
+        model.floatingPrompter = floating
+        floating.show()
+        canvas?.needsDisplay = true
     }
     @objc private func options() {
         canvas?.focusPlugin(placement.id)

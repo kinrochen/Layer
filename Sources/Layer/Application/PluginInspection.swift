@@ -218,6 +218,44 @@ extension AppDelegate {
                 if ($('tape').getBoundingClientRect().top !== before) return '重开自动播放';
                 $('repeat').click();
                 """)
+            guard let tile = canvas.pluginTiles[p.id] else { throw LayerError("缺少提词器位置") }
+            try shot(tile, "prompter-tile")
+            _ = try await evaluate(reopened, "document.getElementById('play').click()")
+            tile.useTool()
+            guard let floating = model.floatingPrompter else { throw LayerError("提词器未置顶") }
+            try check(floating.runtime === reopened && tile.runtime == nil && reopened.web?.window === floating.panel,
+                      "未转移原有提词视图")
+            try check(floating.panel.level == .floating && !floating.panel.hidesOnDeactivate &&
+                      floating.panel.collectionBehavior.contains(.canJoinAllSpaces), "悬浮窗层级错误")
+            let revision = model.state.pluginInstances[p.instanceID]?.revision
+            model.collapse(restoreFocus: false, immediately: true)
+            if NSApp.isActive { NSApp.deactivate() }
+            await wait(300)
+            let position = "return String(document.getElementById('tape').getBoundingClientRect().top)"
+            let before = try await evaluate(reopened, position)
+            await wait(3500)
+            let after = try await evaluate(reopened, position)
+            try check(floating.panel.isVisible && !board.isVisible && before != after &&
+                      model.state.pluginInstances[p.instanceID]?.revision != revision, "离开工作台后提词器未继续滚动或保存")
+            try await snapshot(reopened, "prompter-floating")
+            let destination = try model.library.createFolder("同步口播")
+            model.addPlugin(tool.id, use: .linked(p.id), folder: destination)
+            await wait(450)
+            guard let linked = model.pluginFrames.first, let placeholder = canvas.pluginTiles[linked.id] else {
+                throw LayerError("缺失同步提词器位置")
+            }
+            try check(linked.instanceID == p.instanceID && placeholder.runtime == nil && reopened.ready,
+                      "同步位置重复启动了提词器")
+            floating.requestClose()
+            let docked = try await running(linked.id)
+            try check(!reopened.ready && model.floatingPrompter == nil && !floating.panel.isVisible, "悬浮窗未收回")
+            try await checkView(docked, "prompter-docked", """
+                if ($('play').textContent !== '继续' || !$('tape').textContent.includes('第二站')) return '提词进度未保留';
+                """)
+            placeholder.useTool()
+            try check(model.floatingPrompter != nil, "同步位置不能置顶")
+            model.setPluginEnabled(tool, false)
+            try check(!docked.ready && model.floatingPrompter == nil, "插件停用后悬浮窗仍在运行")
             model.collapse(restoreFocus: false, immediately: true)
             print("QA plugins passed")
             return

@@ -227,10 +227,17 @@ extension AppDelegate {
             menu.command("退出 Layer", "q") { NSApp.terminate(nil) }
             return
         }
-        if menu.title == "编辑", model.canvas?.editingPlugin == true {
+        let floating = model.floatingPrompter?.panel.isKeyWindow == true
+        if menu.title == "编辑", floating || model.canvas?.editingPlugin == true {
             for (label, name, key) in [("撤销", "undo:", "z"), ("重做", "redo:", "Z"), ("剪切", "cut:", "x"),
                                        ("复制", "copy:", "c"), ("粘贴", "paste:", "v"), ("全选", "selectAll:", "a")] {
                 menu.addItem(withTitle: label, action: NSSelectorFromString(name), keyEquivalent: key)
+            }
+            return
+        }
+        if floating {
+            if menu.title == "文件" {
+                menu.command("收回提词器", "w") { [weak model] in model?.floatingPrompter?.requestClose() }
             }
             return
         }

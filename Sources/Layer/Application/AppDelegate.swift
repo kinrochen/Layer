@@ -593,6 +593,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         return .terminateNow
     }
     func applicationWillTerminate(_ notification: Notification) {
+        model?.floatingPrompter?.close()
         model?.flush()
         model?.canvas?.stopPlugins()
         model?.importTask?.cancel()

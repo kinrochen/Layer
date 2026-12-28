@@ -235,6 +235,7 @@ extension Workspace {
         guard editorError == nil, interruptedDraft == nil else { throw LayerError("请先保存当前草稿。") }
         let fresh = try Library(paths: home.paths(for: id))
         try home.select(id)
+        floatingPrompter?.close()
         collapse(restoreFocus: false, immediately: true)
         clearNotice()
         releaseReports()

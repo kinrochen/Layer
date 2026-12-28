@@ -14,7 +14,7 @@ struct BundledPlugin: Identifiable {
         BundledPlugin("NightTrain", id: "studio.chen.night-train", name: "夜班列车",
                       symbol: "tram.fill", summary: "选一条线路，专注一程，到站收下车票。"),
         BundledPlugin("Teleprompter", id: "studio.chen.teleprompter", name: "提词器",
-                      symbol: "text.viewfinder", summary: "粘贴口播稿，调整字号和滚动速度，按段重读。"),
+                      symbol: "text.viewfinder", summary: "悬浮置顶，切换应用继续读稿，随时调速和重读。"),
         BundledPlugin("Palette", id: "studio.chen.palette", name: "色卡配色收藏",
                       symbol: "paintpalette.fill", summary: "预览内置配色，收藏项目色卡，取用 HEX 或 RGB 色值。"),
     ].compactMap { $0 }

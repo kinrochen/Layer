@@ -77,6 +77,7 @@ final class Workspace: ObservableObject {
     let defaults: UserDefaults
     var library: Library
     let pluginStore: PluginStore
+    var floatingPrompter: FloatingPrompter?
     @Published private(set) var installedPlugins: [String: InstalledPlugin] = [:]
     @Published private(set) var pluginGrants: [String: UUID] = [:]
     @Published private(set) var damagedPlugins = [String]()
@@ -91,6 +92,7 @@ final class Workspace: ObservableObject {
         installedPlugins = available
         pluginGrants = pluginStore.grants(in: paths)
         damagedPlugins = damaged
+        validatePrompter()
         canvas?.sync()
         canvas?.needsDisplay = true
     }
@@ -332,6 +334,7 @@ final class Workspace: ObservableObject {
         reloadPlugins()
     }
     func refresh() {
+        validatePrompter()
         var cleaned = history
         cleaned.prune(state)
         if cleaned != history { history = cleaned }
@@ -354,6 +357,15 @@ final class Workspace: ObservableObject {
         if page == .search { query() }
         if surface != .hidden { checkOriginals() }
         host?.refreshChrome()
+    }
+    private func validatePrompter() {
+        guard let floatingPrompter else { return }
+        guard floatingPrompter.runtime.canUseBundledAction,
+              let instance = state.pluginInstances[floatingPrompter.runtime.instance] else {
+            floatingPrompter.close()
+            return
+        }
+        floatingPrompter.runtime.update(instance)
     }
     func modify(_ change: () throws -> Void, success: String? = nil, undo: Bool = false) {
         do {

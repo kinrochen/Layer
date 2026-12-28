@@ -82,6 +82,7 @@ extension AppDelegate {
     }
     func sleep() {
         suspended = true
+        model.floatingPrompter?.close()
         model.flush()
         model.outgoing = false
         model.pinned = false
