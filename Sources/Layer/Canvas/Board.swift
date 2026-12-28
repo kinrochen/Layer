@@ -161,6 +161,7 @@ private struct StudioFooter: View {
 
     private var dock: some View {
         HStack(spacing: width < 800 ? 1 : 5) {
+            StudioControl("gearshape", "设置  ⌘,", size: 17) { model.host?.showSettings() }
             if model.selection.isEmpty || width > 1160 {
                 BoardPopup(model: model, menu: .add)
                 StudioControl("square.and.pencil", "新建便笺  ⌘N", size: 17) { model.startEdit(.addNote) }
