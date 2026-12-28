@@ -170,6 +170,7 @@ extension AppDelegate {
         clipboard.query = "印刷"
         try await waitForTray(120)
         try key(36, "\r")
+        if clipboard.showingPasteHelp { try key(53, "\u{1b}") }
         history.capture()
         try check(clipboard.panel == nil && paste.string(forType: .string) == contents[2]
             && history.entries.filter({ $0.title == contents[2] }).count == 1, "恢复复制失败或产生了回环")
@@ -263,8 +264,16 @@ extension AppDelegate {
         // establish the same keyboard focus as a user typing into a Layer note.
         NSApp.activate()
         board.makeKeyAndOrderFront(nil)
+        func noteField(_ view: NSView) -> NSTextView? {
+            if let text = view as? NSTextView, text.identifier?.rawValue == "LayerNoteSource" { return text }
+            for child in view.subviews {
+                if let field = noteField(child) { return field }
+            }
+            return nil
+        }
         for _ in 0..<80 {
-            if NSApp.keyWindow === board && board.isKeyWindow { break }
+            if NSApp.keyWindow === board && board.isKeyWindow,
+               let root = board.contentView, let field = noteField(root), board.makeFirstResponder(field) { break }
             try await waitForTray(25)
         }
         guard NSApp.keyWindow === board, board.isKeyWindow, let input = board.firstResponder as? NSTextView,

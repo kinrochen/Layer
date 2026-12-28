@@ -20,7 +20,7 @@ struct ClipboardHistoryView: View {
                         .padding(.leading, 4)
                 }
                 Spacer()
-                if !history.entries.isEmpty, !controller.confirmingClear {
+                if !history.entries.isEmpty, !controller.confirmingClear, !controller.showingPasteHelp {
                     ToolButton("trash", "清空历史", side: 28, point: 14) { controller.confirmingClear = true }
                 }
                 ToolButton("gearshape", "剪贴板设置", side: 28, point: 15) { controller.settings() }
@@ -30,7 +30,9 @@ struct ClipboardHistoryView: View {
                 Text(issue).layerText(13, .medium, Ink.warning).frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 18).padding(.bottom, 10)
             }
-            if controller.confirmingClear {
+            if controller.showingPasteHelp {
+                pasteHelp
+            } else if controller.confirmingClear {
                 empty("trash", "清空全部历史？", "置顶记录也会清除。系统剪贴板和暂存区会保留。") {
                     HStack {
                         Pill("取消") { controller.confirmingClear = false }
@@ -72,6 +74,26 @@ struct ClipboardHistoryView: View {
             searching = visible && history.isRecording
             hover = nil
         }
+    }
+
+    private var pasteHelp: some View {
+        VStack(spacing: 14) {
+            Image(systemName: "keyboard.badge.ellipsis").font(.system(size: 29)).foregroundStyle(Ink.accent)
+            Text("允许回车粘贴到其他应用").layerText(18, .semibold)
+            Text("所选内容已复制。关闭小窗后，可以按 ⌘V 粘贴。")
+                .layerText(13, .regular, Ink.secondary)
+            VStack(alignment: .leading, spacing: 8) {
+                Text(ClipboardPasteEvents.settingsPath).layerText(13, .semibold)
+                Text("在这里允许 Layer 向目标应用发送 ⌘V。找不到 Layer 时，点「＋」添加。授权后，下次选中记录按回车即可粘贴。")
+                    .layerText(13, .regular, Ink.secondary).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(16).frame(maxWidth: .infinity, alignment: .leading)
+            .background(Ink.tool, in: RoundedRectangle(cornerRadius: 12))
+            HStack(spacing: 10) {
+                Pill("先手动粘贴  ↵") { controller.dismiss() }
+                Pill("打开系统设置", "arrow.up.forward.square", style: .accent) { controller.openPasteSettings() }
+            }.padding(.top, 6)
+        }.padding(.horizontal, 28).frame(maxWidth: .infinity, maxHeight: .infinity).padding(.bottom, 24)
     }
 
     private var search: some View {

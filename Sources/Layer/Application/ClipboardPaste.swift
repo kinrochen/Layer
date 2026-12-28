@@ -19,6 +19,12 @@ final class ClipboardPasteTarget {
         }
     }
 
+    func needsPermission(_ events: ClipboardPasteEvents) -> Bool {
+        guard !local, let application, application.isActive, !application.isTerminated,
+              NSWorkspace.shared.frontmostApplication == application else { return false }
+        return !events.hasAccess()
+    }
+
     func paste(from board: NSPasteboard, events: ClipboardPasteEvents) -> String? {
         let manual = "已复制。请回到原来的输入框按 ⌘V 粘贴。"
         guard let application, !application.isTerminated,
@@ -37,10 +43,8 @@ final class ClipboardPasteTarget {
             return nil
         }
         guard NSApp.keyWindow == nil, application.isActive else { return manual }
-        guard events.hasAccess() else {
-            events.requestAccess()
-            return "已复制，可按 ⌘V 粘贴。在系统设置的「隐私与安全性」中允许 Layer 发送按键后，下次可直接粘贴。"
-        }
+        // Permission or focus may change between closing the panel and posting.
+        guard events.hasAccess() else { return manual }
         // Post only Command-V, addressed to this process. Never synthesize the
         // copied characters or send a global shortcut to an unknown target.
         let pid = application.processIdentifier
@@ -61,11 +65,26 @@ final class ClipboardPasteTarget {
 struct ClipboardPasteEvents {
     let hasAccess: () -> Bool
     let requestAccess: () -> Void
+    let openURL: (URL) -> Bool
     let post: (CGEvent, pid_t) -> Void
+
+    static var settingsPath: String {
+        if #available(macOS 27.3, *) { return "隐私与安全 → 系统与App保护覆盖" }
+        if #available(macOS 27, *) { return "隐私与安全 → 设备控制与数据访问" }
+        return "隐私与安全性 → 辅助功能"
+    }
+
+    // Only an explicit click can request permission. Never replay a previous paste.
+    func openSettings() -> Bool {
+        if !hasAccess() { requestAccess() }
+        let privacy = "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension"
+        return openURL(URL(string: privacy + "?Privacy_Accessibility")!) || openURL(URL(string: privacy)!)
+    }
 
     static let system = ClipboardPasteEvents(
         hasAccess: { CGPreflightPostEventAccess() },
         requestAccess: { _ = CGRequestPostEventAccess() },
+        openURL: { NSWorkspace.shared.open($0) },
         post: { event, pid in event.postToPid(pid) })
-    static let disabled = ClipboardPasteEvents(hasAccess: { false }, requestAccess: {}, post: { _, _ in })
+    static let disabled = ClipboardPasteEvents(hasAccess: { false }, requestAccess: {}, openURL: { _ in false }, post: { _, _ in })
 }

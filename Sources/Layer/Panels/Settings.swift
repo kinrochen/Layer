@@ -73,9 +73,18 @@ extension AppDelegate {
 
 private struct ClipboardPermissionHint: View {
     @ObservedObject var history: ClipboardHistory
+    let controller: ClipboardController
+    @State private var failed = false
     var body: some View {
         if let issue = history.issue {
             Text(issue).layerText(12, .medium, Ink.warning).fixedSize(horizontal: false, vertical: true)
+        }
+        HStack(spacing: 10) {
+            Text(failed ? "请手动前往系统设置 → " + ClipboardPasteEvents.settingsPath : "要粘贴到其他应用，请允许 Layer 发送 ⌘V。")
+                .layerText(12, .regular, failed ? Ink.warning : Ink.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            Pill("粘贴权限", "arrow.up.forward.square", height: 30) { failed = !controller.openPasteSettings() }
         }
     }
 }
@@ -303,7 +312,7 @@ struct SettingsPanel: View {
         }
         if action == .clipboard, binding.enabled {
             caption("再按一次快捷键选下一条，也可用 ↑↓ 选择。回车粘贴，⌘↵ 暂存，⌘P 置顶。")
-            if let host = model.host { ClipboardPermissionHint(history: host.clipboard.history) }
+            if let host = model.host { ClipboardPermissionHint(history: host.clipboard.history, controller: host.clipboard) }
         }
     }
     var edge: some View {

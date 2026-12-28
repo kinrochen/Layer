@@ -32,6 +32,7 @@ final class ClipboardController: NSObject, ObservableObject, NSWindowDelegate {
     @Published private(set) var selection: UUID?
     @Published private(set) var problem: String?
     @Published var confirmingClear = false
+    @Published private(set) var showingPasteHelp = false
     private var target: ClipboardPasteTarget?
     private var pendingPaste: Task<Void, Never>?
     private let pasteEvents: ClipboardPasteEvents
@@ -68,12 +69,14 @@ final class ClipboardController: NSObject, ObservableObject, NSWindowDelegate {
         selection = nil
         problem = nil
         confirmingClear = false
+        showingPasteHelp = false
     }
 
     func showOrAdvance() {
         guard available, let host, let screen = AppDelegate.pointerScreen else { return }
         if let panel {
             guard !confirmingClear, (panel.firstResponder as? NSTextView)?.hasMarkedText() != true else { return }
+            showingPasteHelp = false
             move(1)
             return
         }
@@ -156,6 +159,16 @@ final class ClipboardController: NSObject, ObservableObject, NSWindowDelegate {
         host?.showSettings(tab: 1)
     }
 
+    @discardableResult
+    func openPasteSettings() -> Bool {
+        guard pasteEvents.openSettings() else {
+            if showingPasteHelp { problem = "无法自动打开系统设置，请按下方路径手动前往。" }
+            return false
+        }
+        dismiss()
+        return true
+    }
+
     func clear() {
         history.clear()
         query = ""
@@ -198,7 +211,7 @@ final class ClipboardController: NSObject, ObservableObject, NSWindowDelegate {
 
     /// Use the chosen snapshot even if another app has changed the pasteboard in the meantime.
     private func choice(_ entry: ClipboardEntry?) -> ClipboardEntry? {
-        guard panel != nil, available, history.isRecording, !confirmingClear else { return nil }
+        guard panel != nil, available, history.isRecording, !confirmingClear, !showingPasteHelp else { return nil }
         let list = results
         guard let entry else { return selected(in: list) }
         return list.first { $0.id == entry.id }
@@ -209,6 +222,12 @@ final class ClipboardController: NSObject, ObservableObject, NSWindowDelegate {
         let destination = target
         do {
             try history.restore(item)
+            if paste, destination?.needsPermission(pasteEvents) == true {
+                selection = item.id
+                problem = nil
+                showingPasteHelp = true
+                return
+            }
             let change = history.board.changeCount
             dismiss()
             guard paste, let destination else { return }
@@ -262,6 +281,13 @@ final class ClipboardController: NSObject, ObservableObject, NSWindowDelegate {
             return true
         }
         if confirmingClear { return false }
+        if showingPasteHelp {
+            if flags.isEmpty && (event.keyCode == 36 || event.keyCode == 76) {
+                if !event.isARepeat { dismiss() }
+                return true
+            }
+            return false
+        }
         if flags == .command && key == "p" {
             if !event.isARepeat { togglePin() }
             return true

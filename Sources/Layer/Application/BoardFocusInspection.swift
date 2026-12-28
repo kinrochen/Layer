@@ -60,7 +60,9 @@ extension AppDelegate {
             var events: [(CGEvent, pid_t)] = []
             var permitted = true
             var requests = 0
+            var opened = [URL]()
             let sink = ClipboardPasteEvents(hasAccess: { permitted }, requestAccess: { requests += 1 },
+                                           openURL: { opened.append($0); return true },
                                            post: { events.append(($0, $1)) })
             clipboard = ClipboardController(host: self, history: ClipboardHistory(board: paste), testEvents: sink)
             let originalKey = model.preferences.clipboardShortcut
@@ -108,7 +110,8 @@ extension AppDelegate {
                     isARepeat: false, keyCode: 36) else { throw LayerError("无法发送回车") }
                 clipboard.query = "继续写作"
                 window.sendEvent(key)
-                try check(clipboard.panel == nil, "回车后未关闭小窗")
+                try check(permitted ? clipboard.panel == nil : clipboard.showingPasteHelp && clipboard.panel != nil,
+                          "回车后小窗或授权引导状态错误")
             }
             try Exchange.copyString("另一条记录", to: paste)
             try await enter()
@@ -123,11 +126,21 @@ extension AppDelegate {
             try check(events.count == 2 && paste.string(forType: .string) == "切勿误粘贴", "内容已变更仍发出粘贴")
             permitted = false
             try await enter()
-            try await wait("缺少权限时未提示") { requests == 1 }
             try check(events.count == 2 && paste.string(forType: .string) == "后台暂存，继续写作"
-                && inboxReceipt.recent.last?.text.contains("⌘V") == true, "无权限时未保留复制结果")
-            inboxReceipt.hide()
-            print("QA clipboard Return directed Command-V, changed pasteboard cancellation and permission fallback passed")
+                && requests == 0 && opened.isEmpty, "无权限时未保留复制结果或主动请求了权限")
+            if let testRoot { try await trayShot("clipboard-permission", window: clipboard.panel, root: testRoot) }
+            try check(clipboard.panel?.isKeyWindow == true && clipboard.showingPasteHelp, "权限提示未保持可交互")
+            try await escape()
+            try check(clipboard.panel == nil && requests == 0 && opened.isEmpty, "手动粘贴仍申请了权限")
+            try await enter()
+            try check(clipboard.openPasteSettings() && clipboard.panel == nil && requests == 1
+                      && opened.count == 1 && opened.first?.query == "Privacy_Accessibility", "权限按钮未打开对应设置")
+            permitted = true
+            try await waitForTray(150)
+            try check(events.count == 2, "授权后不应自动重放粘贴")
+            try await enter()
+            try await wait("授权后重新回车未生成粘贴") { events.count == 4 }
+            print("QA clipboard Return directed Command-V, changed pasteboard cancellation and permission guide passed")
             print("QA clipboard history panel preserved partner focus, clipboard and original surface passed")
         }
 
