@@ -222,7 +222,7 @@ struct StudioWelcome: View {
                     Text("粘贴")
                 }.font(.system(size: 15)).foregroundStyle(.white.opacity(0.96)).overWallpaper().padding(.top, 12)
                 HStack(spacing: 9) {
-                    PluginAddMenu(model: model, welcome: true)
+                    PluginAddMenu(model: model)
                     StudioAction("写便笺", "square.and.pencil") { model.startEdit(.addNote) }
                 }.padding(6).frosted(25, tint: 0.5).environment(\.colorScheme, .dark).padding(.top, 24)
                 if model.current.isInbox && recent.isEmpty {

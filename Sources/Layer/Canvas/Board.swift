@@ -162,7 +162,7 @@ private struct StudioFooter: View {
     private var dock: some View {
         HStack(spacing: width < 800 ? 1 : 5) {
             if model.selection.isEmpty || width > 1160 {
-                PluginAddMenu(model: model)
+                BoardPopup(model: model, menu: .add)
                 StudioControl("square.and.pencil", "新建便笺  ⌘N", size: 17) { model.startEdit(.addNote) }
             }
             if !model.items.isEmpty {
@@ -180,9 +180,9 @@ private struct StudioFooter: View {
                     StudioAction("拆开", "square.stack.3d.up.slash") { model.unstackSelection() }
                         .help("拆开叠放，恢复原来的摆放位置  ⇧⌘G")
                 }
-                BoardPopup(model: model, layout: true)
+                BoardPopup(model: model, menu: .layout)
                 if !model.selection.isEmpty {
-                    BoardPopup(model: model, layout: false)
+                    BoardPopup(model: model, menu: .more)
                 }
             }
             } else {
@@ -238,43 +238,66 @@ struct ZoomTools: View {
     }
 }
 
+enum BoardMenu: String {
+    case add = "添加文件或插件"
+    case layout = "排列"
+    case more = "更多操作"
+
+    var symbol: String {
+        switch self {
+        case .add: return "plus"
+        case .layout: return "square.grid.2x2"
+        case .more: return "ellipsis"
+        }
+    }
+}
+
 /// The entire icon cell is a native button. An icon-sized borderless
 /// SwiftUI menu can otherwise receive clicks only on the glyph.
 private struct BoardPopup: View {
     let model: Workspace
-    let layout: Bool
+    let menu: BoardMenu
     @State private var hover = false
 
     var body: some View {
-        Image(systemName: layout ? "square.grid.2x2" : "ellipsis")
-            .font(.system(size: 16, weight: layout ? .medium : .semibold))
+        Image(systemName: menu.symbol)
+            .font(.system(size: menu == .add ? 18 : 16, weight: menu == .more ? .semibold : .medium))
             .foregroundStyle(.white).accessibilityHidden(true)
             .frame(width: 38, height: 38)
             .background(.white.opacity(hover ? 0.14 : 0), in: Circle())
-            .overlay { BoardPopupControl(model: model, layout: layout) }
+            .overlay { BoardPopupControl(model: model, menu: menu) }
             .onHover { hover = $0 }
     }
 }
 
 private struct BoardPopupControl: NSViewRepresentable {
     let model: Workspace
-    let layout: Bool
+    let menu: BoardMenu
 
     func makeNSView(context: Context) -> BoardPopupButton { BoardPopupButton() }
 
     func updateNSView(_ button: BoardPopupButton, context: Context) {
         button.model = model
-        button.showsLayout = layout
-        button.identifier = NSUserInterfaceItemIdentifier(layout ? "LayerArrange" : "LayerMore")
-        button.toolTip = layout ? "排列卡片、调整大小或叠放所选" : "所选资料的更多操作"
-        button.setAccessibilityLabel(layout ? "排列" : "更多操作")
+        button.kind = menu
+        switch menu {
+        case .add:
+            button.identifier = NSUserInterfaceItemIdentifier("LayerAdd")
+            button.toolTip = menu.rawValue
+        case .layout:
+            button.identifier = NSUserInterfaceItemIdentifier("LayerArrange")
+            button.toolTip = "排列卡片、调整大小或叠放所选"
+        case .more:
+            button.identifier = NSUserInterfaceItemIdentifier("LayerMore")
+            button.toolTip = "所选资料的更多操作"
+        }
+        button.setAccessibilityLabel(menu.rawValue)
         button.setAccessibilityRole(.popUpButton)
     }
 }
 
 final class BoardPopupButton: NSButton {
     weak var model: Workspace?
-    var showsLayout = true
+    var kind: BoardMenu = .layout
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -289,7 +312,7 @@ final class BoardPopupButton: NSButton {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     @objc private func showCommands() {
-        guard let menu = model?.host?.footerMenu(layout: showsLayout), !menu.items.isEmpty else { return }
+        guard let menu = model?.host?.footerMenu(kind), !menu.items.isEmpty else { return }
         let anchor = NSPoint(x: bounds.minX, y: isFlipped ? bounds.minY - 10 : bounds.maxY + 10)
         menu.popUp(positioning: menu.items.last, at: anchor, in: self)
     }

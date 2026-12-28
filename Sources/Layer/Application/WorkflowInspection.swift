@@ -214,21 +214,20 @@ extension AppDelegate {
 
     private func inspectBoardButtons(_ root: URL) async throws {
         guard let model, let view = board.contentView else { throw LayerError("没有工作台") }
-        try await trayShot("flow-board-menu", window: board, root: root)
-        func findButton(_ layout: Bool, in view: NSView) -> BoardPopupButton? {
-            if let button = view as? BoardPopupButton, button.showsLayout == layout,
+        func findButton(_ kind: BoardMenu, in view: NSView) -> BoardPopupButton? {
+            if let button = view as? BoardPopupButton, button.kind == kind,
                 !button.isHiddenOrHasHiddenAncestor
             {
                 return button
             }
             for child in view.subviews {
-                if let button = findButton(layout, in: child) { return button }
+                if let button = findButton(kind, in: child) { return button }
             }
             return nil
         }
-        for layout in [true, false] {
-            let title = layout ? "排列" : "更多操作"
-            guard let button = findButton(layout, in: view), button.bounds.width == 38,
+        func checkButton(_ kind: BoardMenu) async throws {
+            let title = kind.rawValue
+            guard let button = findButton(kind, in: view), button.bounds.width == 38,
                 button.bounds.height >= 36
             else { throw LayerError("工具栏按钮缺失或过小 · " + title) }
             var opened = 0
@@ -263,11 +262,22 @@ extension AppDelegate {
             guard opened == 3 else { throw LayerError("工具栏菜单没有打开 · \(title) · \(opened)/3") }
             print("QA board \(title) left, center, right opened native menu passed")
         }
-        guard let more = footerMenu(layout: false), more.item(withTitle: "打开多选托盘") != nil,
+        let selection = model.selection
+        model.selection = []
+        try await trayShot("flow-board-add", window: board, root: root)
+        try await checkButton(.add)
+        guard let add = footerMenu(.add), add.item(withTitle: "添加文件…")?.keyEquivalent == "o",
+              add.item(withTitle: "插件")?.submenu?.item(withTitle: "插件库…") != nil
+        else { throw LayerError("添加菜单缺少文件或插件入口") }
+        model.selection = selection
+        try await trayShot("flow-board-menu", window: board, root: root)
+        try await checkButton(.layout)
+        try await checkButton(.more)
+        guard let more = footerMenu(.more), more.item(withTitle: "打开多选托盘") != nil,
             more.item(withTitle: "导出所选…") != nil
         else { throw LayerError("更多菜单缺少托盘或导出入口") }
         func choose(_ title: String) throws {
-            guard let menu = footerMenu(layout: true), let item = menu.item(withTitle: title), item.isEnabled else {
+            guard let menu = footerMenu(.layout), let item = menu.item(withTitle: title), item.isEnabled else {
                 throw LayerError("不可用的排列命令 · \(title) · 已选 \(model.selection.count)，共 \(model.items.count)")
             }
             menu.performActionForItem(at: menu.index(of: item))

@@ -4,7 +4,6 @@ import SwiftUI
 
 struct PluginAddMenu: View {
     @ObservedObject var model: Workspace
-    var welcome = false
     @State private var hover = false
 
     var body: some View {
@@ -13,15 +12,13 @@ struct PluginAddMenu: View {
             Menu("插件") { PluginMenuItems(model: model) }
         } label: {
             HStack(spacing: 6) {
-                Image(systemName: "plus").font(.system(size: welcome ? 14 : 18, weight: .medium))
-                if welcome {
-                    Text("添加").font(.system(size: 14, weight: .medium))
-                    Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold))
-                }
+                Image(systemName: "plus").font(.system(size: 14, weight: .medium))
+                Text("添加").font(.system(size: 14, weight: .medium))
+                Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold))
             }
-            .padding(.horizontal, welcome ? 16 : 0).frame(width: welcome ? nil : 38, height: 38)
-            .foregroundStyle(welcome ? Color(0x182635) : .white)
-            .background(.white.opacity(welcome ? (hover ? 1 : 0.94) : (hover ? 0.14 : 0)), in: Capsule())
+            .padding(.horizontal, 16).frame(height: 38)
+            .foregroundStyle(Color(0x182635))
+            .background(.white.opacity(hover ? 1 : 0.94), in: Capsule())
             .contentShape(Capsule())
         }
         .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()

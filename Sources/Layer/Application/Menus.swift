@@ -354,17 +354,22 @@ extension AppDelegate {
         }
         model.push(page)
     }
-    func footerMenu(layout: Bool) -> NSMenu? {
-        guard let model, model.surface == .board, model.page == nil, !model.items.isEmpty else { return nil }
-        let menu = NSMenu(title: layout ? "排列" : "更多操作")
+    func footerMenu(_ kind: BoardMenu) -> NSMenu? {
+        guard let model, model.surface == .board, model.page == nil,
+              kind == .add ? !model.boardEmpty : !model.items.isEmpty else { return nil }
+        let menu = NSMenu(title: kind.rawValue)
         menu.autoenablesItems = false
-        if layout {
+        switch kind {
+        case .add:
+            menu.command("添加文件…", "o") { model.addFiles() }
+            model.populatePlugins(menu.child("插件"))
+        case .layout:
             populateLayout(menu)
             if let name = model.library.undoName {
                 menu.split()
                 menu.command("撤销「" + name + "」", "z", symbol: "arrow.uturn.backward") { model.undo() }
             }
-        } else {
+        case .more:
             populateItems(menu, cards: model.selected)
         }
         return menu
