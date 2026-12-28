@@ -1,11 +1,18 @@
 <section id="palette" aria-label="色卡配色收藏">
-  <header>
+  <header id="mine">
     <div class="menu">
       <select id="groups" aria-label="切换配色组"></select>
     </div>
+    <button id="inspire" type="button" aria-label="灵感，浏览内置配色">灵感</button>
     <button id="manage" type="button">管理</button>
     <button id="create" type="button">＋ 新建</button>
   </header>
+  <header id="library" hidden="hidden">
+    <button id="back" type="button">我的配色</button>
+    <strong id="presetName"></strong>
+    <button id="collect" type="button" class="primary">收藏整组</button>
+  </header>
+  <div id="presets" role="group" aria-label="内置配色" hidden="hidden"></div>
   <div id="swatches" role="group" aria-label="选择颜色"></div>
   <div id="tools">
     <div class="row">
@@ -19,7 +26,7 @@
       <button type="button" id="all" aria-label="选中整组色值">整组</button>
       <button type="button" id="edit" aria-label="编辑当前颜色">编辑</button>
     </div>
-    <div class="row">
+    <div class="row" id="addRow">
       <input type="color" id="picker" aria-label="选择新颜色" value="#637bec"/>
       <textarea id="hex" rows="1" placeholder="粘贴 HEX，可多个" aria-label="输入一个或多个 HEX 色值，用空格、换行或逗号分隔" autocomplete="off"></textarea>
       <button type="button" id="add" class="primary">收藏</button>

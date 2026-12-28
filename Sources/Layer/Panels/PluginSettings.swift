@@ -135,6 +135,11 @@ struct PluginSettings: View {
                         .layerText(12, .regular, Ink.secondary)
                 }.help(tool.id + "\n" + String(tool.package.digest.prefix(16)))
                 Spacer(minLength: 2)
+                if let update = BundledPlugin.update(for: tool) {
+                    Pill("更新至 \(update.version)…", height: 30) { model.reviewPlugin(update.url, bundled: true) }
+                        .help("更新为 Layer 随附的「\(update.name)」，保留已有位置和内容")
+                        .accessibilityIdentifier("update-" + tool.id)
+                }
                 if !tool.enabled {
                     Pill("启用", height: 30) { model.setPluginEnabled(tool, true) }
                 } else if !approved {

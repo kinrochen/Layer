@@ -74,10 +74,23 @@ extension AppDelegate {
             try check(menu.item(withTitle: bundled.installTitle) != nil, "缺少插件安装入口")
         }
         let store = model.pluginStore
+        if target == "palette" {
+            // Exercise the upgrade path without running the substitute package.
+            let old = root.appendingPathComponent("Old.layerplugin")
+            try FileManager.default.copyItem(at: url, to: old)
+            let manifest = old.appendingPathComponent("manifest.json")
+            guard var fields = try JSONSerialization.jsonObject(with: Data(contentsOf: manifest)) as? [String: Any]
+            else { throw LayerError("测试清单无法解析") }
+            fields["version"] = "1.0.0"
+            try JSONSerialization.data(withJSONObject: fields).write(to: manifest)
+            let previous = try store.install(PluginPackage(directory: old))
+            try check(!BundledPlugin.matches(previous) && BundledPlugin.update(for: previous)?.url == url, "未识别旧版色卡")
+        }
         let tool = try store.install(package)
         try store.approve(tool, in: model.paths)
         model.reloadPlugins()
         if let bundled {
+            try check(BundledPlugin.matches(tool) && BundledPlugin.update(for: tool) == nil, "随附包匹配错误")
             let menu = NSMenu()
             model.populatePlugins(menu)
             try check(menu.item(withTitle: bundled.installTitle) == nil && menu.item(withTitle: bundled.name) != nil,
@@ -124,6 +137,22 @@ extension AppDelegate {
             return reopened
         }
         if target == "palette" {
+            try await checkView(a, "palette-gallery", """
+                $('inspire').click();
+                if ($('presets').children.length !== 16) return '缺少内置配色';
+                """)
+            try await checkView(a, "palette-preview", """
+                $('presets').children[0].click();
+                $('all').click();
+                if ($('value').value !== '#4E6D58 #ABCCBE #E3CACF #9F6E71 #41507B') return '配色预览错误';
+                """)
+            try check(model.state.pluginInstances[p.instanceID]?.revision == 0, "浏览预设不应写入数据")
+            try await checkView(a, "palette-collected", """
+                $('collect').click();
+                await wait(240);
+                if (!$('groups').selectedOptions[0].textContent.includes('睡莲池') ||
+                    $('groups').options.length !== 2) return '收藏预设未生成独立分组';
+                """)
             try await checkView(a, "palette", """
                 $('create').click();
                 change('draft', '春季发布会');
@@ -148,6 +177,7 @@ extension AppDelegate {
             try await checkView(reopened, "palette-compact", """
                 if (!$('groups').selectedOptions[0].textContent.includes('春季发布会') ||
                     $('swatches').children.length !== 3 || $('format').value !== 'rgb') return '配色组或偏好未恢复';
+                if (!$('groups').options[1].textContent.includes('睡莲池')) return '收藏的配色丢失';
                 $('swatches').children[1].click();
                 if ($('value').value !== 'rgb(255,0,85)') return '色值未恢复';
                 """)

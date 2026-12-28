@@ -227,3 +227,103 @@ test("冲突、过期的推送与异步回调均不能覆盖另一处的新色�
   v.add.click();
   assert.equal(host.writes, 2);
 });
+
+test("浏览 16 组内置配色，取用单色及整组不写入收藏，返回时保留用户输入", async () => {
+  const { v, host } = await attach();
+  v.hex.input("#987");
+  v.swatches.click(v.swatches.children[1]);
+  v.inspire.click();
+  assert.equal(v.palette.dataset.screen, "gallery");
+  assert.equal(v.presets.children.length, 16);
+  const names = new Set();
+  for (const button of v.presets.children) {
+    v.presets.click(button);
+    assert.equal(v.palette.dataset.screen, "preview");
+    assert.ok(v.hex.disabled && v.edit.hidden && v.add.disabled);
+    assert.ok(!v.collect.disabled);
+    assert.match(v.notice.textContent, /MetBrewer/);
+    names.add(v.presetName.textContent);
+    const colors = button.children[0].children.map(chip => chip.style.backgroundColor);
+    assert.equal(colors.length, 5);
+    assert.equal(new Set(colors).size, 5);
+    assert.ok(colors.every(c => /^#[0-9A-F]{6}$/.test(c)));
+    v.swatches.click(v.swatches.children[2]);
+    assert.equal(v.value.selected, colors[2]);
+    v.all.click();
+    assert.equal(v.value.selected, colors.join(" "));
+    v.back.click();
+  }
+  assert.equal(names.size, 16);
+  v.back.click();
+  assert.equal(v.palette.dataset.screen, "mine");
+  assert.equal(v.hex.value, "#987");
+  assert.equal(v.value.value, defaults.data.groups[0].colors[1]);
+  assert.equal(host.writes, 0);
+  assert.deepEqual(host.snapshot, initial);
+});
+
+test("灵感收藏为独立组，遇到重名保留原组，改名和重开后也不能重复收藏", async () => {
+  const snapshot = structuredClone(initial);
+  snapshot.data.groups[0].name = "睡莲池";
+  const { v, host } = await attach(snapshot);
+  v.inspire.click();
+  v.presets.click(v.presets.children[0]);
+  v.collect.click();
+  v.collect.click();
+  await settle();
+  assert.equal(host.writes, 1);
+  assert.deepEqual(host.group(), {
+    name: "睡莲池 2",
+    colors: ["#4E6D58", "#ABCCBE", "#E3CACF", "#9F6E71", "#41507B"]
+  });
+  assert.deepEqual(host.snapshot.data.groups[0], snapshot.data.groups[0]);
+  v.manage.click();
+  v.draft.input("项目配色");
+  v.apply.click();
+  await settle();
+  host.close();
+  const next = await attach(host.snapshot);
+  next.v.inspire.click();
+  assert.equal(next.v.presets.children[0].dataset.saved, "true");
+  next.v.presets.click(next.v.presets.children[0]);
+  assert.equal(next.v.collect.disabled, true);
+  next.v.collect.click();
+  assert.equal(next.host.writes, 0);
+  next.v.back.click();
+  next.v.back.click();
+  next.v.edit.click();
+  next.v.draft.input("fff");
+  next.v.apply.click();
+  await settle();
+  next.v.inspire.click();
+  next.v.presets.click(next.v.presets.children[0]);
+  assert.equal(next.v.value.value, "#4E6D58");
+  assert.equal(next.v.collect.disabled, false);
+  assert.equal(next.host.group().colors[0], "#FFFFFF");
+});
+
+test("收藏内置配色失败能重试，保留手动输入，空收藏也可从灵感开始", async () => {
+  const { v, host } = await attach();
+  v.hex.input("#123456");
+  v.inspire.click();
+  v.presets.click(v.presets.children[0]);
+  host.error = { code: "IO_ERROR" };
+  v.collect.click();
+  await settle();
+  assert.equal(v.retry.hidden, false);
+  assert.equal(v.palette.dataset.screen, "preview");
+  assert.deepEqual(host.snapshot, initial);
+  host.error = null;
+  v.retry.click();
+  await settle();
+  assert.equal(v.hex.value, "#123456");
+  assert.equal(host.snapshot.data.active, 0);
+  assert.equal(host.snapshot.data.groups.length, 2);
+  const empty = await attach({ ...initial, data: { active: 0, groups: [] } });
+  empty.v.inspire.click();
+  empty.v.presets.click(empty.v.presets.children[1]);
+  empty.v.collect.click();
+  await settle();
+  assert.equal(empty.host.group().name, "富士湖光");
+  assert.equal(empty.v.hex.disabled, false);
+});

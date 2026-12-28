@@ -1,10 +1,13 @@
 import AppKit
 import LayerCore
 
-/// Only offer tools explicitly shipped with this build. Installation still reviews the package.
+/// Cache the exact bundled bytes for both installation review and host feature checks.
 struct BundledPlugin: Identifiable {
     let id, name, symbol, summary: String
     let url: URL
+    let package: PluginPackage
+    var version: String { package.manifest.version }
+    var digest: String { package.digest }
     var installTitle: String { "安装\(name)…" }
 
     static let all: [BundledPlugin] = [
@@ -13,16 +16,27 @@ struct BundledPlugin: Identifiable {
         BundledPlugin("Teleprompter", id: "studio.chen.teleprompter", name: "提词器",
                       symbol: "text.viewfinder", summary: "粘贴口播稿，调整字号和滚动速度，按段重读。"),
         BundledPlugin("Palette", id: "studio.chen.palette", name: "色卡配色收藏",
-                      symbol: "paintpalette.fill", summary: "按项目收藏配色，点选单色或整组，取用 HEX 或 RGB 色值。"),
+                      symbol: "paintpalette.fill", summary: "预览内置配色，收藏项目色卡，取用 HEX 或 RGB 色值。"),
     ].compactMap { $0 }
 
     private init?(_ resource: String, id: String, name: String, symbol: String, summary: String) {
-        guard let url = Bundle.main.url(forResource: resource, withExtension: "layerplugin") else { return nil }
+        guard let url = Bundle.main.url(forResource: resource, withExtension: "layerplugin"),
+              let package = try? PluginPackage(directory: url),
+              package.manifest.id == id, package.manifest.name == name else { return nil }
         self.id = id
         self.name = name
         self.symbol = symbol
         self.summary = summary
         self.url = url
+        self.package = package
+    }
+
+    static func matches(_ tool: InstalledPlugin) -> Bool {
+        all.contains { $0.id == tool.id && $0.digest == tool.package.digest }
+    }
+
+    static func update(for tool: InstalledPlugin) -> BundledPlugin? {
+        all.first { $0.id == tool.id && $0.version.compare(tool.manifest.version, options: .numeric) == .orderedDescending }
     }
 
     static func symbol(for id: String) -> String {
@@ -65,7 +79,15 @@ extension Workspace {
         let scope = url.startAccessingSecurityScopedResource()
         defer { if scope { url.stopAccessingSecurityScopedResource() } }
         do {
-            let package = try PluginPackage(directory: url)
+            let package: PluginPackage
+            if bundled {
+                guard let tool = BundledPlugin.all.first(where: { $0.url == url }) else {
+                    throw LayerError("找不到随附插件，请重新安装 Layer。")
+                }
+                package = tool.package
+            } else {
+                package = try PluginPackage(directory: url)
+            }
             let m = package.manifest
             let old = installedPlugins[m.id]
             let source = bundled ? "Layer 随附" : url.path(percentEncoded: false)

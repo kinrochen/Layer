@@ -1,3 +1,25 @@
+// Five-color selections from MetBrewer by Blake Robert Mills (CC0-1.0).
+// https://github.com/BlakeRMills/MetBrewer/blob/main/R/PaletteCode.R
+// Presets are read-only. Only a collected copy becomes part of the user's data.
+const presets = [
+  { name: "睡莲池", source: "Monet", colors: ["#4E6D58", "#ABCCBE", "#E3CACF", "#9F6E71", "#41507B"] },
+  { name: "富士湖光", source: "Hokusai2", colors: ["#ABC9C8", "#72AEB6", "#4692B0", "#134B73", "#0A3351"] },
+  { name: "暮色海湾", source: "Hiroshige", colors: ["#E76254", "#F7AA58", "#FFE6B7", "#72BCD5", "#1E466E"] },
+  { name: "紫藤花架", source: "Cassatt2", colors: ["#574571", "#90719F", "#DEC5DA", "#C1D1AA", "#466C4B"] },
+  { name: "蜜桃陶土", source: "OKeeffe2", colors: ["#FBE3C2", "#F2C88F", "#E69C6B", "#D37750", "#92351E"] },
+  { name: "瓷蓝与金", source: "Ingres", colors: ["#041D2C", "#18527E", "#2E77AB", "#D1B252", "#7E5522"] },
+  { name: "玫瑰薄雾", source: "Cassatt1", colors: ["#B1615C", "#E3ABA7", "#EDD7D9", "#9D9DC7", "#5A5A83"] },
+  { name: "橘子汽水", source: "Homer1", colors: ["#A62F00", "#DF7700", "#FFF179", "#C3F4F6", "#32B2DA"] },
+  { name: "苔藓森林", source: "VanGogh3", colors: ["#E7E5CC", "#C2D6A4", "#669D62", "#1F5B25", "#192813"] },
+  { name: "烟火夜市", source: "Tam", colors: ["#FFD353", "#EF8737", "#BB292C", "#9F2D55", "#341648"] },
+  { name: "胡桃与松石", source: "Isfahan1", colors: ["#4E3910", "#AE8548", "#E3C28B", "#178F92", "#054544"] },
+  { name: "极光山谷", source: "Hokusai3", colors: ["#D8D97A", "#95C36E", "#74C8C3", "#5A97C1", "#0A2E57"] },
+  { name: "靛蓝夜曲", source: "VanGogh1", colors: ["#2C2D54", "#6B6CA3", "#969BC7", "#87BCBD", "#89AB7C"] },
+  { name: "旷野公路", source: "Navajo", colors: ["#660D20", "#E59A52", "#EDCE79", "#094568", "#E1C59A"] },
+  { name: "珊瑚假日", source: "Cross", colors: ["#CE4441", "#EE8577", "#FFBB44", "#62929A", "#004F63"] },
+  { name: "远山灰调", source: "Pillement", colors: ["#A9845B", "#697852", "#738E8E", "#44636F", "#0F252F"] },
+];
+
 let current = null;
 
 function hex(text) {
@@ -25,6 +47,9 @@ function ink(color) {
 
 const live = v => current === v && !v.ctx.signal.aborted && !v.closed;
 const active = v => v.snapshot.data.groups[v.snapshot.data.active];
+const displayed = v => v.preview ?? active(v);
+const collected = (v, preset) => v.snapshot.data.groups.some(group =>
+  group.colors.length === preset.colors.length && group.colors.every((color, i) => color === preset.colors[i]));
 
 function message(v, text, error = false, retry = null) {
   v.el.notice.textContent = text;
@@ -34,22 +59,26 @@ function message(v, text, error = false, retry = null) {
 }
 
 function controls(v) {
-  const e = v.el, group = active(v);
+  const e = v.el, group = displayed(v);
   const locked = v.busy || v.closed, reading = locked || !!v.mode;
+  const mine = !e.mine.hidden;
   e.palette.setAttribute("aria-busy", String(v.busy));
-  e.groups.disabled = e.manage.disabled = reading || !group;
-  e.create.disabled = reading;
-  e.add.disabled = e.picker.disabled = e.hex.disabled = reading || !group;
-  e.edit.disabled = e.all.disabled = e.value.disabled = e.format.disabled = reading || !group?.colors.length;
+  e.groups.disabled = e.manage.disabled = reading || !mine || !group;
+  e.create.disabled = e.inspire.disabled = reading || !mine;
+  e.add.disabled = e.picker.disabled = e.hex.disabled = reading || !mine || !group;
+  e.back.disabled = locked;
+  e.collect.disabled = locked || !v.preview || collected(v, v.preview);
+  e.all.disabled = e.value.disabled = e.format.disabled = reading || e.tools.hidden || !group?.colors.length;
+  e.edit.disabled = !mine || e.all.disabled;
   for (const item of e.swatches.children) item.disabled = reading;
   for (const field of [e.draft, e.adjust, e.remove, e.apply, e.cancel]) field.disabled = locked;
 }
 
 function selection(v, focus = false) {
-  const e = v.el, colors = active(v)?.colors ?? [];
+  const e = v.el, colors = displayed(v)?.colors ?? [];
   const values = v.all ? colors : colors.slice(v.index, v.index + 1);
   e.all.setAttribute("aria-pressed", String(v.all));
-  e.edit.hidden = v.all;
+  e.edit.hidden = v.all || !!v.preview;
   e.value.dataset.group = String(v.all);
   for (const item of e.swatches.children) {
     item.setAttribute("aria-pressed", String(v.all || Number(item.dataset.index) === v.index));
@@ -69,14 +98,85 @@ function paint(button, color) {
   button.textContent = color.slice(1);
 }
 
-function show(v, text) {
-  const e = v.el, { groups, active: index } = v.snapshot.data;
-  const group = groups[index], colors = group?.colors ?? [];
-  v.index = Math.max(0, Math.min(v.index, colors.length - 1));
+function screen(v, page) {
+  const e = v.el;
+  e.palette.dataset.screen = page;
+  e.mine.hidden = e.addRow.hidden = page !== "mine";
+  e.library.hidden = page === "mine";
+  e.presets.hidden = page !== "gallery";
+  e.collect.hidden = page !== "preview";
+  e.tools.hidden = e.swatches.hidden = page === "gallery";
+  e.editor.hidden = true;
   v.mode = null;
   v.all = false;
-  e.editor.hidden = true;
-  e.tools.hidden = false;
+}
+
+function gallery(v) {
+  const e = v.el, doc = v.ctx.root.ownerDocument;
+  v.preview = null;
+  screen(v, "gallery");
+  e.back.textContent = "我的配色";
+  e.presetName.textContent = "内置配色 · " + presets.length + " 组";
+  if (!e.presets.children.length) {
+    for (const [i, preset] of presets.entries()) {
+      const button = doc.createElement("button");
+      button.className = "preset";
+      button.type = "button";
+      button.dataset.index = String(i);
+      const strip = doc.createElement("span");
+      strip.className = "strip";
+      for (const color of preset.colors) {
+        const chip = doc.createElement("span");
+        chip.style.backgroundColor = color;
+        strip.append(chip);
+      }
+      const label = doc.createElement("span");
+      label.className = "name";
+      label.textContent = preset.name;
+      button.append(strip);
+      button.append(label);
+      e.presets.append(button);
+    }
+  }
+  for (const button of e.presets.children) {
+    const preset = presets[button.dataset.index];
+    const saved = collected(v, preset);
+    button.dataset.saved = String(saved);
+    button.setAttribute("aria-label", preset.name + (saved ? "，已收藏" : "") + "，预览配色");
+  }
+  controls(v);
+  message(v, "点色条预览，选择单色或收藏整组");
+}
+
+function preview(v, preset) {
+  const e = v.el;
+  v.preview = preset;
+  v.index = 0;
+  screen(v, "preview");
+  e.back.textContent = "灵感";
+  e.presetName.textContent = preset.name;
+  e.collect.textContent = collected(v, preset) ? "已收藏" : "收藏整组";
+  swatches(v);
+  message(v, "MetBrewer · " + preset.source + " · 点色块取色");
+}
+
+function collect(v) {
+  const preset = v.preview, { active, groups } = v.snapshot.data;
+  if (!preset || collected(v, preset)) return;
+  const names = new Set(groups.map(group => group.name));
+  let name = preset.name;
+  for (let i = 2; names.has(name); i++) name = preset.name + " " + i;
+  const copy = { name, colors: preset.colors.slice() };
+  // Leave an unfinished manual entry in its original group.
+  const keep = !!v.el.hex.value && groups.length > 0;
+  return save(v, { active: keep ? active : groups.length, groups: [...groups, copy] }, 0,
+    keep ? "已收藏「" + name + "」，保留当前输入" : "已收藏为独立配色组");
+}
+
+function show(v, text) {
+  const e = v.el, { groups, active: index } = v.snapshot.data;
+  v.preview = null;
+  screen(v, "mine");
   e.groups.replaceChildren();
   const doc = v.ctx.root.ownerDocument;
   for (const [i, item] of groups.entries()) {
@@ -87,6 +187,14 @@ function show(v, text) {
   }
   e.groups.value = String(index);
   e.format.value = v.snapshot.settings.format;
+  swatches(v);
+  message(v, text ?? (groups[index]?.colors.length ? "点色块或「整组」，按 ⌘C 复制" : "支持 3 位或 6 位 HEX，多个用空格分隔"));
+}
+
+function swatches(v) {
+  const e = v.el, group = displayed(v), colors = group?.colors ?? [];
+  const doc = v.ctx.root.ownerDocument;
+  v.index = Math.max(0, Math.min(v.index, colors.length - 1));
   e.swatches.replaceChildren();
   e.swatches.dataset.hint = group ? "选择颜色或粘贴 HEX，收藏第一张色卡" : "点击「新建」创建一组配色";
   const columns = colors.length ? Math.ceil(colors.length / Math.ceil(colors.length / 5)) : 1;
@@ -103,7 +211,6 @@ function show(v, text) {
   e.swatches.children[v.index]?.scrollIntoView({ block: "nearest" });
   selection(v);
   controls(v);
-  message(v, text ?? (colors.length ? "点色块或「整组」，按 ⌘C 复制" : "支持 3 位或 6 位 HEX，多个用空格分隔"));
 }
 
 // Keep inputs intact on failure. A retry belongs only to the current revision.
@@ -129,7 +236,7 @@ async function save(v, data, index, text, settings = v.snapshot.settings) {
       return;
     }
     const switched = data.active !== base.data.active || data.groups.length !== base.data.groups.length;
-    if (switched || !v.mode) v.el.hex.value = "";
+    if (!v.preview && (switched || !v.mode)) v.el.hex.value = "";
     show(v, text);
   } catch (error) {
     if (!live(v) || v.snapshot !== base) return;
@@ -240,6 +347,20 @@ export function mount(ctx) {
     }
   });
   on(el.groups, "change", () => save(v, { ...v.snapshot.data, active: Number(el.groups.value) }, 0));
+  on(el.inspire, "click", () => {
+    v.priorIndex = v.index;
+    gallery(v);
+  });
+  on(el.presets, "click", ev => {
+    const item = presets[ev.target.dataset.index];
+    if (item) preview(v, item);
+  });
+  on(el.back, "click", () => {
+    if (v.preview) return gallery(v);
+    v.index = v.priorIndex;
+    show(v);
+  });
+  on(el.collect, "click", () => collect(v));
   on(el.format, "change", () => save(v, v.snapshot.data, v.index, undefined, { format: el.format.value }));
   on(el.swatches, "click", ev => {
     if (v.mode || ev.target.dataset.index == null) return;
