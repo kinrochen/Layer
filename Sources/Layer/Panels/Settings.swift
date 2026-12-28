@@ -302,7 +302,7 @@ struct SettingsPanel: View {
             caption("开启后在本机内存保留最近 50 条复制记录，锁屏、退出或关闭时清空。")
         }
         if action == .clipboard, binding.enabled {
-            caption("↑↓ 选择，回车粘贴，⌘↵ 暂存，⌘P 置顶。跨应用粘贴需允许 Layer 发送按键。")
+            caption("再按一次快捷键选下一条，也可用 ↑↓ 选择。回车粘贴，⌘↵ 暂存，⌘P 置顶。")
             if let host = model.host { ClipboardPermissionHint(history: host.clipboard.history) }
         }
     }

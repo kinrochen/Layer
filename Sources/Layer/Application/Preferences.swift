@@ -48,6 +48,17 @@ struct Shortcut: Codable, Equatable {
         if modifiers & UInt32(cmdKey) != 0 { s += "⌘" }
         return s + key
     }
+    private static func modifierMask(_ flags: NSEvent.ModifierFlags) -> UInt32 {
+        var mask: UInt32 = 0
+        if flags.contains(.shift) { mask |= UInt32(shiftKey) }
+        if flags.contains(.command) { mask |= UInt32(cmdKey) }
+        if flags.contains(.option) { mask |= UInt32(optionKey) }
+        if flags.contains(.control) { mask |= UInt32(controlKey) }
+        return mask
+    }
+    func matches(_ event: NSEvent) -> Bool {
+        enabled && code == event.keyCode && modifiers == Self.modifierMask(event.modifierFlags)
+    }
     init() {}
     init?(event: NSEvent) {
         let flags = event.modifierFlags
@@ -56,11 +67,7 @@ struct Shortcut: Codable, Equatable {
         else { return nil }
         let printable = chars.unicodeScalars.allSatisfy { !$0.properties.isWhitespace && $0.value >= 33 && $0.value <= 126 }
         guard event.keyCode == 49 || printable else { return nil }
-        var mask: UInt32 = 0
-        if flags.contains(.shift) { mask |= UInt32(shiftKey) }
-        if flags.contains(.command) { mask |= UInt32(cmdKey) }
-        if flags.contains(.option) { mask |= UInt32(optionKey) }
-        if flags.contains(.control) { mask |= UInt32(controlKey) }
+        let mask = Self.modifierMask(flags)
         guard
             mask != UInt32(cmdKey)
                 || !["c", "v", "x", "a", "s", "q", "f", "z", "w", "o", "n", "h", "m", ","].contains(chars.lowercased())
@@ -187,7 +194,7 @@ final class GlobalShortcut {
     private var reference: EventHotKeyRef?
     var onPress: (() -> Void)?
     private let identifier: EventHotKeyID
-    private var pressed = false
+    private var pressedAt: TimeInterval?
     init(_ action: ShortcutAction = .toggle) {
         identifier = EventHotKeyID(signature: 0x4C595230, id: action.rawValue)
         let kinds = action == .clipboard ? [kEventHotKeyPressed, kEventHotKeyReleased] : [kEventHotKeyPressed]
@@ -209,19 +216,24 @@ final class GlobalShortcut {
                 if target.identifier.id == ShortcutAction.toggle.rawValue {
                     DispatchQueue.main.async { [weak target] in target?.onPress?() }
                 } else if GetEventKind(event) == UInt32(kEventHotKeyReleased) {
-                    target.pressed = false
-                } else if target.reference != nil && !target.pressed {
-                    target.pressed = true
-                    // Cycle once per physical press, ignoring key repeat.
-                    target.onPress?()
+                    target.resetPress()
+                } else if target.reference != nil {
+                    target.press(at: GetEventTime(event))
                 }
                 return noErr
             }, numericCast(events.count), events, Unmanaged.passUnretained(self).toOpaque(), &handler)
     }
-    func resetPress() { pressed = false }
+    // Carbon can open the panel and AppKit can receive the next key event.
+    // A fresh, non-repeating panel keyDown also recovers a missing Carbon release.
+    func press(at timestamp: TimeInterval, fromPanel: Bool = false) {
+        guard pressedAt == nil || (fromPanel && pressedAt != timestamp) else { return }
+        pressedAt = timestamp
+        onPress?()
+    }
+    func resetPress() { pressedAt = nil }
     @discardableResult
     func update(_ shortcut: Shortcut) -> Bool {
-        pressed = false
+        resetPress()
         if let ref = reference {
             UnregisterEventHotKey(ref)
             reference = nil

@@ -106,7 +106,7 @@ struct ClipboardHistoryView: View {
                 if let index, let current { reader.scrollTo(current, anchor: index == 0 ? .top : nil) }
             }
             .onChange(of: controller.panel != nil) { _, visible in
-                if visible, let id = entries.first?.id { reader.scrollTo(id, anchor: .top) }
+                if visible, let current { reader.scrollTo(current, anchor: current == entries.first?.id ? .top : nil) }
             }
         }
     }
@@ -163,7 +163,12 @@ struct ClipboardHistoryView: View {
 
     private var footer: some View {
         HStack(spacing: 9) {
-            Text("↑ ↓  选择").layerText(12, .regular, Ink.secondary)
+            ViewThatFits(in: .horizontal) {
+                if let shortcut = controller.shortcut {
+                    Text("\(shortcut.combination)  下一条").fixedSize()
+                }
+                Text("↑ ↓  选择")
+            }.layerText(12, .regular, Ink.secondary)
             Spacer()
             Pill("放入暂存区  ⌘↵", "tray.and.arrow.down", height: 30) { controller.saveToInbox() }
             Pill("仅复制", height: 30) { controller.restoreSelection() }

@@ -27,12 +27,14 @@ extension AppDelegate {
             inboxReceipt.hide()
         }
         func press() { performShortcut(.clipboard) }
-        func key(_ code: UInt16, _ chars: String, _ flags: NSEvent.ModifierFlags = []) throws {
+        func key(_ code: UInt16, _ chars: String, _ flags: NSEvent.ModifierFlags = [],
+                 type: NSEvent.EventType = .keyDown, repeating: Bool = false,
+                 timestamp: TimeInterval = ProcessInfo.processInfo.systemUptime, line: Int = #line) throws {
             guard let window = clipboard.panel,
-                let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags,
-                    timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
-                    characters: chars, charactersIgnoringModifiers: chars, isARepeat: false, keyCode: code)
-            else { throw LayerError("未能向剪贴板小窗发送按键") }
+                let event = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: flags,
+                    timestamp: timestamp, windowNumber: window.windowNumber, context: nil,
+                    characters: chars, charactersIgnoringModifiers: chars, isARepeat: repeating, keyCode: code)
+            else { throw LayerError("未能向剪贴板小窗发送按键 · 第 \(line) 行") }
             window.sendEvent(event)
         }
         var legacy = Preferences()
@@ -73,6 +75,7 @@ extension AppDelegate {
         var candidate = prior
         candidate.code = 9
         candidate.key = "V"
+        candidate.modifiers = UInt32(controlKey | optionKey)
         var attempts: [Shortcut] = []
         beginShortcutRecording(.clipboard)
         finishShortcutRecording(candidate) {
@@ -128,6 +131,32 @@ extension AppDelegate {
         try check(clipboard.selection == history.entries[0].id, "向上选择错误")
         clipboard.query = "放映"
         try check(clipboard.results.count == 2, "搜索结果不正确")
+        // Exercise both delivery routes with no system-wide registration.
+        do {
+            let binding = GlobalShortcut(.clipboard)
+            clipboardShortcut = binding
+            defer { clipboardShortcut = nil }
+            binding.onPress = { [weak self] in self?.performShortcut(.clipboard) }
+            let window = clipboard.panel
+            let time = ProcessInfo.processInfo.systemUptime
+            let flags: NSEvent.ModifierFlags = [.control, .option]
+            binding.press(at: time)
+            try key(9, "v", flags, timestamp: time)
+            try key(9, "v", flags, repeating: true)
+            try check(clipboard.selection == clipboard.results.last?.id, "同一次按下或长按跳过了记录")
+            try key(9, "v", flags, type: .keyUp)
+            binding.press(at: ProcessInfo.processInfo.systemUptime)
+            try check(clipboard.selection == clipboard.results.first?.id, "小窗松键后再次按下未循环")
+            try key(9, "v", flags)
+            clipboard.query = "放映"
+            try await waitForTray(80)
+            try check(clipboard.panel === window && clipboard.query == "放映" && paste.changeCount == change
+                      && clipboard.selection == clipboard.results.last?.id, "连按快捷键改变了搜索、窗口或剪贴板")
+            try key(9, "v", flags, type: .keyUp)
+            try key(9, "v", flags)
+            try check(clipboard.selection == clipboard.results.first?.id, "过滤后未回到第一条")
+            print("QA clipboard custom hotkey, repeat suppression, panel release and filtered wrap passed")
+        }
         try key(125, "\u{f701}")
         try key(36, "\r", .command)
         print("QA clipboard sent selected history to inbox")

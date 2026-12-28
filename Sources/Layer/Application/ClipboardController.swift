@@ -9,12 +9,14 @@ private final class ClipboardPanel: NSPanel {
     override var canBecomeMain: Bool { false }
 
     override func sendEvent(_ event: NSEvent) {
+        if event.type == .keyUp { controller?.keyReleased(event) }
         if event.type == .keyDown, controller?.handle(event) == true { return }
         super.sendEvent(event)
     }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        if event.modifierFlags.contains(.command), controller?.handle(event) == true { return true }
+        if !event.modifierFlags.intersection([.command, .option, .control]).isEmpty,
+           controller?.handle(event) == true { return true }
         return super.performKeyEquivalent(with: event)
     }
 }
@@ -25,7 +27,7 @@ final class ClipboardController: NSObject, ObservableObject, NSWindowDelegate {
     let history: ClipboardHistory
     @Published private(set) var panel: NSPanel?
     @Published var query = "" {
-        didSet { selection = nil; problem = nil; confirmingClear = false }
+        didSet { if query != oldValue { resetSelection() } }
     }
     @Published private(set) var selection: UUID?
     @Published private(set) var problem: String?
@@ -56,14 +58,31 @@ final class ClipboardController: NSObject, ObservableObject, NSWindowDelegate {
         return !host.suspended && !model.enteringSheet && !model.captureKey && !model.outgoing
     }
 
+    var shortcut: Shortcut? {
+        guard let host, !host.settingsNavigation.clipboardKeyConflict,
+              host.model.preferences.clipboardShortcut.enabled else { return nil }
+        return host.model.preferences.clipboardShortcut
+    }
+
+    private func resetSelection() {
+        selection = nil
+        problem = nil
+        confirmingClear = false
+    }
+
     func showOrAdvance() {
         guard available, let host, let screen = AppDelegate.pointerScreen else { return }
+        if let panel {
+            guard !confirmingClear, (panel.firstResponder as? NSTextView)?.hasMarkedText() != true else { return }
+            move(1)
+            return
+        }
         if history.isRecording { history.capture() }
-        guard available else { return }
-        guard panel == nil else { move(1); return }
+        guard available, panel == nil else { return }
         pendingPaste?.cancel()
         target = ClipboardPasteTarget()
         query = ""
+        resetSelection()
         let area = screen.visibleFrame.insetBy(dx: 12, dy: 12)
         let size = NSSize(width: min(area.width, 496), height: min(area.height, 464))
         let frame = NSRect(x: area.midX - size.width / 2, y: area.midY - size.height / 2 + (area.height - size.height) * 0.08,
@@ -88,6 +107,7 @@ final class ClipboardController: NSObject, ObservableObject, NSWindowDelegate {
         window.isOpaque = false
         window.hasShadow = true
         window.isFloatingPanel = true
+        window.animationBehavior = .none
         window.level = .floating
         window.hidesOnDeactivate = false
         window.becomesKeyOnlyIfNeeded = false
@@ -112,6 +132,8 @@ final class ClipboardController: NSObject, ObservableObject, NSWindowDelegate {
         window.makeFirstResponder(nil)
         window.orderOut(nil)
         query = ""
+        resetSelection()
+        host?.clipboardShortcut?.resetPress()
         host?.edges?.update()
     }
 
@@ -137,6 +159,7 @@ final class ClipboardController: NSObject, ObservableObject, NSWindowDelegate {
     func clear() {
         history.clear()
         query = ""
+        resetSelection()
     }
 
     func select(_ entry: ClipboardEntry) {
@@ -219,9 +242,18 @@ final class ClipboardController: NSObject, ObservableObject, NSWindowDelegate {
         host?.model.collectInboxPaste(item.inputs)
     }
 
+    func keyReleased(_ event: NSEvent) {
+        // Modifiers may already be up when the letter is released.
+        if let shortcut, shortcut.code == event.keyCode { host?.clipboardShortcut?.resetPress() }
+    }
+
     func handle(_ event: NSEvent) -> Bool {
         guard let panel, event.type == .keyDown, (panel.firstResponder as? NSTextView)?.hasMarkedText() != true else {
             return false
+        }
+        if shortcut?.matches(event) == true, let binding = host?.clipboardShortcut {
+            if !event.isARepeat && available { binding.press(at: event.timestamp, fromPanel: true) }
+            return true
         }
         let flags = event.modifierFlags.intersection([.command, .shift, .control, .option])
         let key = event.charactersIgnoringModifiers?.lowercased()
