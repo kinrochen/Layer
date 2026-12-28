@@ -75,18 +75,43 @@ extension AppDelegate {
 private struct ClipboardPermissionHint: View {
     @ObservedObject var history: ClipboardHistory
     let controller: ClipboardController
+    let presentation: Int
+    @State private var allowed: Bool?
     @State private var failed = false
+    private func refresh() {
+        allowed = controller.canPasteAcrossApps
+        if allowed == true { failed = false }
+    }
+
     var body: some View {
         if let issue = history.issue {
             Text(issue).layerText(12, .medium, Ink.warning).fixedSize(horizontal: false, vertical: true)
         }
-        HStack(spacing: 10) {
-            Text(failed ? "请手动前往系统设置 → " + ClipboardPasteEvents.settingsPath : "要粘贴到其他应用，请允许 Layer 发送 ⌘V。")
-                .layerText(12, .regular, failed ? Ink.warning : Ink.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
-            Pill("粘贴权限", "arrow.up.forward.square", height: 30) { failed = !controller.openPasteSettings() }
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("跨应用粘贴").layerText(14, .medium)
+                Spacer()
+                if allowed == true {
+                    Label("已开启", systemImage: "checkmark.circle.fill").layerText(13, .medium, Ink.success)
+                } else if allowed == false {
+                    Button("在访达中显示 Layer") {
+                        NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
+                    }.buttonStyle(.plain).layerText(12, .medium, Ink.accent)
+                    Pill("打开系统设置", "arrow.up.forward.square", height: 30) {
+                        failed = !controller.openPasteSettings()
+                        refresh()
+                    }
+                }
+            }
+            if allowed == false {
+                if failed {
+                    Text("无法自动打开系统设置，请按下方路径前往。").layerText(12, .medium, Ink.warning)
+                }
+                PastePermissionSteps()
+            }
         }
+        .onChange(of: presentation, initial: true) { _, _ in refresh() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in refresh() }
     }
 }
 
@@ -314,7 +339,9 @@ struct SettingsPanel: View {
         }
         if action == .clipboard, binding.enabled {
             caption("再按一次快捷键选下一条，也可用 ↑↓ 选择。回车粘贴，⌘↵ 暂存，⌘P 置顶。")
-            if let host = model.host { ClipboardPermissionHint(history: host.clipboard.history, controller: host.clipboard) }
+            if let host = model.host {
+                ClipboardPermissionHint(history: host.clipboard.history, controller: host.clipboard, presentation: navigation.presentation)
+            }
         }
     }
     var edge: some View {

@@ -3,7 +3,7 @@ import AppKit
 import LayerCore
 
 extension AppDelegate {
-    /// Only switch between this disposable process and the matching QA partner.
+    /// Only switch between this disposable process and the matching QA partners.
     /// Desktop and session notifications below are local to this process.
     func inspectBoardFocus() async throws {
         let env = ProcessInfo.processInfo.environment
@@ -41,16 +41,24 @@ extension AppDelegate {
         let point = NSPoint(x: max(frame.minX + 10, frame.maxX - 860) + 207, y: frame.midY)
         func hit() -> Int { NSWindow.windowNumber(at: point, belowWindowWithWindowNumber: 0) }
         guard let destination = Int(env["LAYER_QA_DESTINATION"] ?? "") else { throw LayerError("目标窗口缺失") }
-        func activatePartner() async throws {
-            if !partner.isActive { try check(partner.activate(options: []), "无法激活目标应用") }
-            try await wait("目标窗口未收到焦点或被遮挡") { partner.isActive && !NSApp.isActive && hit() == destination }
+        func activatePartner(_ app: NSRunningApplication, window: Int) async throws {
+            // The disposable partners yield activation to this test process.
+            // macOS may otherwise ignore a background request to switch peers.
+            if !app.isActive && !NSApp.isActive {
+                NSApp.activate()
+                try await wait("测试应用未收到焦点") { NSApp.isActive }
+            }
+            if !app.isActive { try check(app.activate(options: []), "无法激活目标应用") }
+            try await wait("目标窗口未收到焦点或被遮挡") {
+                app.isActive && !NSApp.isActive && NSWorkspace.shared.frontmostApplication == app && hit() == window
+            }
             try await waitForTray(250)
         }
         func switchAway() async throws {
             try await wait("切出前空间未在前台") {
                 NSApp.isActive && (hit() == self.board.windowNumber || hit() == self.quickPanel?.windowNumber)
             }
-            try await activatePartner()
+            try await activatePartner(partner, window: destination)
             try check(boardInBackground && board.isVisible && !tray.isVisible && hit() == destination, "切走后空间被关闭或遮挡目标")
             try check(previousApp == nil && statusHint.contains("回到空间"), "后台唤回提示或焦点来源错误")
         }
@@ -113,13 +121,20 @@ extension AppDelegate {
                 try check(permitted ? clipboard.panel == nil : clipboard.showingPasteHelp && clipboard.panel != nil,
                           "回车后小窗或授权引导状态错误")
             }
+            func checkPaste(to target: NSRunningApplication, expectedRequests: Int) async throws {
+                let before = events.count
+                try await enter()
+                try await wait("回车未生成定向粘贴") { events.count >= before + 2 }
+                let pair = events.dropFirst(before)
+                try check(pair.map { $0.0.type } == [.keyDown, .keyUp] && pair.allSatisfy { event, destination in
+                    destination == target.processIdentifier && event.getIntegerValueField(.keyboardEventKeycode) == 9
+                        && event.flags == .maskCommand
+                } && paste.string(forType: .string) == "后台暂存，继续写作" && target.isActive
+                    && requests == expectedRequests && opened.count == expectedRequests,
+                    "粘贴指令、目标进程、所选内容或授权次数错误")
+            }
             try Exchange.copyString("另一条记录", to: paste)
-            try await enter()
-            try await wait("回车未生成定向粘贴") { events.count == 2 }
-            try check(events.map { $0.0.type } == [.keyDown, .keyUp] && events.allSatisfy { event, destination in
-                destination == pid && event.getIntegerValueField(.keyboardEventKeycode) == 9 && event.flags == .maskCommand
-            } && paste.string(forType: .string) == "后台暂存，继续写作" && partner.isActive && requests == 0,
-                "粘贴指令、目标进程或所选内容错误")
+            try await checkPaste(to: partner, expectedRequests: 0)
             try await enter()
             try Exchange.copyString("切勿误粘贴", to: paste)
             try await waitForTray(160)
@@ -137,9 +152,25 @@ extension AppDelegate {
                       && opened.count == 1 && opened.first?.query == "Privacy_Accessibility", "权限按钮未打开对应设置")
             permitted = true
             try await waitForTray(150)
-            try check(events.count == 2, "授权后不应自动重放粘贴")
-            try await enter()
-            try await wait("授权后重新回车未生成粘贴") { events.count == 4 }
+            try check(clipboard.canPasteAcrossApps && events.count == 2, "未识别授权或自动重放了粘贴")
+            try await checkPaste(to: partner, expectedRequests: 1)
+            if env["LAYER_QA_CLIPBOARD_ONLY"] == "1" {
+                guard let secondID = pid_t(env["LAYER_QA_SECOND_PARTNER"] ?? ""), secondID != pid,
+                      let second = NSRunningApplication(processIdentifier: secondID),
+                      second.bundleIdentifier == "cn.chenstudio.Layer.secondpartner.\(token)",
+                      let secondWindow = Int(env["LAYER_QA_SECOND_DESTINATION"] ?? "")
+                else { throw LayerError("未找到第二个配对的粘贴测试窗口") }
+                try await activatePartner(second, window: secondWindow)
+                try await checkPaste(to: second, expectedRequests: 1)
+                try await activatePartner(partner, window: destination)
+                try await checkPaste(to: partner, expectedRequests: 1)
+                permitted = false
+                try await enter()
+                try await escape()
+                try check(!clipboard.canPasteAcrossApps && events.count == 8 && requests == 1 && opened.count == 1,
+                          "撤销权限后仍粘贴或重复请求授权")
+                print("QA clipboard one grant across two apps and revocation passed")
+            }
             print("QA clipboard Return directed Command-V, changed pasteboard cancellation and permission guide passed")
             print("QA clipboard history panel preserved partner focus, clipboard and original surface passed")
         }
@@ -153,7 +184,7 @@ extension AppDelegate {
         try model.library.insert(batch, into: folder)
         // Wait for launch-time focus changes before beginning the first round trip.
         try await waitForTray(350)
-        try await activatePartner()
+        try await activatePartner(partner, window: destination)
         if env["LAYER_QA_CLIPBOARD_ONLY"] == "1" {
             try check(model.surface == .hidden && !board.isVisible, "测试前工作区未隐藏")
             try await checkHistory()
@@ -232,7 +263,7 @@ extension AppDelegate {
         try await wait("拖出后工作台仍遮挡目标") { self.boardInBackground && !self.board.isKeyWindow && hit() == destination }
         try check(board.isVisible && board.alphaValue == 1 && !board.ignoresMouseEvents && model.surface == .board, "拖出后空间不可用")
         // Simulate a user requesting a reopen only after the destination has finished activating.
-        try await activatePartner()
+        try await activatePartner(partner, window: destination)
         _ = applicationShouldHandleReopen(NSApp, hasVisibleWindows: true)
         try await wait("重开未激活原窗口") { NSApp.isActive && self.board.isKeyWindow && hit() == original }
         model.toggle()

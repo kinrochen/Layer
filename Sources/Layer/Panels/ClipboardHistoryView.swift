@@ -2,6 +2,35 @@ import AppKit
 import LayerCore
 import SwiftUI
 
+/// The plus inside Layer's details only adds individual destinations.
+struct PastePermissionSteps: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(ClipboardPasteEvents.settingsPath).layerText(13, .semibold)
+            if #available(macOS 27.3, *) {
+                step(1, "在主列表点「＋」，添加当前的 Layer.app。")
+                step(2, "选「覆盖系统保护」并确认，无需逐个添加应用。")
+                Text("看到「无项目」？点「完成」回到主列表，移除受限的 Layer 条目后再重新添加。")
+                    .layerText(12, .regular, Ink.secondary)
+                Label("此授权允许控制整台 Mac 和所有 App，范围超出粘贴。", systemImage: "exclamationmark.shield")
+                    .layerText(12, .medium, Ink.warning)
+            } else {
+                Text("允许 Layer 发送 ⌘V。列表里找不到 Layer 时，点「＋」添加当前的 Layer.app。")
+                    .layerText(13, .regular, Ink.secondary)
+            }
+        }
+        .lineSpacing(3).fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func step(_ number: Int, _ detail: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 7) {
+            Image(systemName: "\(number).circle.fill").foregroundStyle(Ink.accent)
+            Text(detail)
+        }.layerText(13, .regular)
+    }
+}
+
 struct ClipboardHistoryView: View {
     @ObservedObject var controller: ClipboardController
     @ObservedObject var history: ClipboardHistory
@@ -78,22 +107,22 @@ struct ClipboardHistoryView: View {
 
     private var pasteHelp: some View {
         VStack(spacing: 14) {
-            Image(systemName: "keyboard.badge.ellipsis").font(.system(size: 29)).foregroundStyle(Ink.accent)
-            Text("允许回车粘贴到其他应用").layerText(18, .semibold)
-            Text("所选内容已复制。关闭小窗后，可以按 ⌘V 粘贴。")
-                .layerText(13, .regular, Ink.secondary)
-            VStack(alignment: .leading, spacing: 8) {
-                Text(ClipboardPasteEvents.settingsPath).layerText(13, .semibold)
-                Text("在这里允许 Layer 向目标应用发送 ⌘V。找不到 Layer 时，点「＋」添加。授权后，下次选中记录按回车即可粘贴。")
-                    .layerText(13, .regular, Ink.secondary).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
+            ScrollView {
+                VStack(spacing: 12) {
+                    LayerMark(size: 40)
+                    Text("一次授权，跨应用粘贴").layerText(18, .semibold)
+                    Text("所选内容已复制。也可以关闭小窗，按 ⌘V 手动粘贴。")
+                        .layerText(13, .regular, Ink.secondary)
+                    PastePermissionSteps()
+                        .padding(15).background(Ink.tool, in: RoundedRectangle(cornerRadius: 12))
+                }
             }
-            .padding(16).frame(maxWidth: .infinity, alignment: .leading)
-            .background(Ink.tool, in: RoundedRectangle(cornerRadius: 12))
+            .scrollBounceBehavior(.basedOnSize)
             HStack(spacing: 10) {
                 Pill("先手动粘贴  ↵") { controller.dismiss() }
                 Pill("打开系统设置", "arrow.up.forward.square", style: .accent) { controller.openPasteSettings() }
-            }.padding(.top, 6)
-        }.padding(.horizontal, 28).frame(maxWidth: .infinity, maxHeight: .infinity).padding(.bottom, 24)
+            }
+        }.padding(.horizontal, 22).padding(.bottom, 20)
     }
 
     private var search: some View {

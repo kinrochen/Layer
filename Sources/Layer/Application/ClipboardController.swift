@@ -173,12 +173,16 @@ final class ClipboardController: NSObject, ObservableObject, NSWindowDelegate {
         host?.showSettings(tab: 1)
     }
 
+    var canPasteAcrossApps: Bool { pasteEvents.hasAccess() }
+
     @discardableResult
     func openPasteSettings() -> Bool {
-        guard pasteEvents.openSettings() else {
+        guard pasteEvents.beginSetup() else {
             if showingPasteHelp { problem = "无法自动打开系统设置，请按下方路径手动前往。" }
             return false
         }
+        // Opening System Settings changes focus. Never paste into it or replay
+        // the previous selection when the user returns from authorization.
         dismiss()
         return true
     }

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Use two temporary sandboxed applications, without registering a global shortcut.
+# Use temporary sandboxed applications, without registering a global shortcut.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p .work/QA .work/module-cache
@@ -31,27 +31,47 @@ if [[ ! -x "$peerBin" || Scripts/DragPartner.swift -nt "$peerBin" ]]; then
     mv "$base/Partner" "$peerBin"
 fi
 install -m 755 "$peerBin" "$partner/Contents/MacOS/Partner"
-for bundle in "$app" "$partner"; do
+bundles=("$app" "$partner")
+unset LAYER_QA_LIVE LAYER_QA_CLIPBOARD_ONLY LAYER_QA_SECOND_PARTNER LAYER_QA_SECOND_DESTINATION
+if [[ "${1:-}" == clipboard ]]; then
+    export LAYER_QA_CLIPBOARD_ONLY=1
+    second="$base/SecondPartner.app"
+    ditto "$partner" "$second"
+    plutil -replace CFBundleIdentifier -string "cn.chenstudio.Layer.secondpartner.$LAYER_QA_TOKEN" "$second/Contents/Info.plist"
+    bundles+=("$second")
+fi
+for bundle in "${bundles[@]}"; do
     codesign --force --sign - --options runtime --entitlements Resources/Layer.entitlements "$bundle"
     codesign --verify --deep --strict "$bundle"
 done
-touch "$base/partner.log"
-"$partner/Contents/MacOS/Partner" > "$base/partner.log" 2>&1 &
-peer=$!
-trap 'kill "$peer" 2>/dev/null || true' EXIT
-for ((i=0; i<120; i++)); do
-    if grep -q '^screen ' "$base/partner.log"; then break; fi
-    sleep 0.1
-done
-grep '^screen ' "$base/partner.log"
-export LAYER_QA_DESTINATION="$(awk '/^screen /{print $NF}' "$base/partner.log")"
-unset LAYER_QA_LIVE LAYER_QA_CLIPBOARD_ONLY
-if [[ "${1:-}" == clipboard ]]; then export LAYER_QA_CLIPBOARD_ONLY=1; fi
+peers=()
+trap 'kill "${peers[@]}" 2>/dev/null || true' EXIT
+start_partner() {
+    local log="$2" i
+    touch "$log"
+    "$1/Contents/MacOS/Partner" > "$log" 2>&1 &
+    peer=$!
+    peers+=("$peer")
+    for ((i=0; i<120; i++)); do
+        if grep -q '^screen ' "$log"; then break; fi
+        sleep 0.1
+    done
+    grep '^screen ' "$log"
+    destination="$(awk '/^screen /{print $NF}' "$log")"
+}
+if [[ "${1:-}" == clipboard ]]; then
+    start_partner "$second" "$base/second.log"
+    export LAYER_QA_SECOND_PARTNER="$peer" LAYER_QA_SECOND_DESTINATION="$destination"
+fi
+start_partner "$partner" "$base/partner.log"
+export LAYER_QA_DESTINATION="$destination"
 NSUnbufferedIO=YES LAYER_QA_PARTNER="$peer" LAYER_QA_ROOT=container LAYER_QA_WORKLOAD=board-focus \
     "$app/Contents/MacOS/Layer" 2>&1 | tee "$base/board-focus.log"
 grep -q "^QA results .*/$identifier/Data/tmp/Layer-Tests-$LAYER_QA_TOKEN" "$base/board-focus.log"
 grep -q '^QA clipboard history panel .*passed$' "$base/board-focus.log"
-if [[ "${1:-}" != clipboard ]]; then
+if [[ "${1:-}" == clipboard ]]; then
+    grep -q '^QA clipboard one grant across two apps .*passed$' "$base/board-focus.log"
+else
     test "$(grep -c '^QA board focus: .*passed$' "$base/board-focus.log")" -eq 4
 fi
 grep -q '^QA finished' "$base/board-focus.log"

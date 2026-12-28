@@ -74,9 +74,13 @@ struct ClipboardPasteEvents {
         return "隐私与安全性 → 辅助功能"
     }
 
-    // Only an explicit click can request permission. Never replay a previous paste.
-    func openSettings() -> Bool {
-        if !hasAccess() { requestAccess() }
+    // PostEvent is one system-wide grant. AXIsProcessTrusted can also be true
+    // for a single app on 27.3, which doesn't establish permission to send ⌘V.
+    // Only request on an explicit click. Some versions show no native prompt.
+    func beginSetup() -> Bool {
+        if hasAccess() { return true }
+        requestAccess()
+        if hasAccess() { return true }
         let privacy = "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension"
         return openURL(URL(string: privacy + "?Privacy_Accessibility")!) || openURL(URL(string: privacy)!)
     }

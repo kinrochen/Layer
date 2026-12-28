@@ -130,6 +130,7 @@ final class Partner: NSObject, NSApplicationDelegate {
         // The paired test has no physical keyboard shortcut or click to request activation.
         if let token = ProcessInfo.processInfo.environment["LAYER_QA_TOKEN"],
             Bundle.main.bundleIdentifier == "cn.chenstudio.Layer.partner.\(token)"
+                || Bundle.main.bundleIdentifier == "cn.chenstudio.Layer.secondpartner.\(token)"
         {
             NSApp.yieldActivation(toApplicationWithBundleIdentifier: "cn.chenstudio.Layer.focusqa.\(token)")
         }
