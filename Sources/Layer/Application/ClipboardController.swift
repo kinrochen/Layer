@@ -130,6 +130,12 @@ final class ClipboardController: NSObject, ObservableObject, NSWindowDelegate {
         query = ""
     }
 
+    func select(_ entry: ClipboardEntry) {
+        guard let item = choice(entry) else { return }
+        selection = item.id
+        problem = nil
+    }
+
     private func move(_ delta: Int) {
         let entries = results
         guard !entries.isEmpty else { return }

@@ -193,6 +193,31 @@ extension AppDelegate {
         await settle()
         try check(model.position == position && model.page == .draft && model.editor == draft
             && inboxReceipt.recent.last?.text == "暂存区 · 已收 0 项，重复 1 项", "重复存入影响草稿或未提示")
+        guard let sample = Bundle.main.url(forResource: "Tide", withExtension: "png"),
+              let photo = NSBitmapImageRep(data: try Data(contentsOf: sample)),
+              let jpeg = photo.representation(using: .jpeg, properties: [.compressionFactor: 0.88])
+        else { throw LayerError("缺少剪贴板图片样例") }
+        let file = root.appendingPathComponent("山间放映会 · 海报背景.jpg")
+        try jpeg.write(to: file)
+        paste.clearContents()
+        try check(paste.writeObjects([file as NSURL]), "无法复制临时 JPEG")
+        history.capture()
+        try FileManager.default.removeItem(at: file)
+        try Exchange.copyString("保留当前剪贴板", to: paste)
+        press()
+        guard let image = history.entries.first(where: { $0.title == file.lastPathComponent }), image.thumbnail != nil
+        else { throw LayerError("历史记录没有显示 JPEG 预览") }
+        clipboard.select(image)
+        try check(clipboard.selected(in: clipboard.results)?.id == image.id, "点击图片未选中")
+        try await trayShot("clipboard-photo", window: clipboard.panel, root: root)
+        try key(36, "\r", .command)
+        await settle()
+        guard let stored = model.state.list(Folder.inboxID).first(where: { $0.title == image.title })?.image,
+              stored.format == "jpg", try model.paths.checkedImage(stored) == jpeg,
+              paste.string(forType: .string) == "保留当前剪贴板", model.editor == draft else {
+            throw LayerError("原件删除后未保存原始 JPEG，或暂存覆盖了剪贴板和便笺")
+        }
+        print("QA clipboard image preview and inbox after deleting temporary JPEG passed")
         press()
         let count = history.entries.count
         try key(51, "\u{7f}", .command)

@@ -134,7 +134,16 @@ extension Workspace {
                     host?.edges?.update()
                 }
                 let repair = result.repaired.isEmpty ? "" : " · 已修复图片副本"
-                inboxFeedback("暂存区 · " + result.summary + storageDetail(result) + repair, error: !result.failures.isEmpty)
+                var message = "暂存区 · " + result.summary + storageDetail(result) + repair
+                if result.failures.count == 1, let failure = result.failures.first {
+                    // System errors can contain private paths. Keep those in the detailed report.
+                    if case .file(let url, _) = failure.input, DocumentKind(url.lastPathComponent) == .photo {
+                        message += "。图片不可用，请在原应用中复制图片内容后重试。"
+                    } else {
+                        message += "。可从菜单栏「投放详情」查看原因。"
+                    }
+                }
+                inboxFeedback(message, error: !result.failures.isEmpty)
                 return
             }
             if sample != nil {

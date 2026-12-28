@@ -128,7 +128,7 @@ public enum Media {
         let size = PixelSize(width: rotated ? h : w, height: rotated ? w : h)
         return size.isValid ? size : nil
     }
-    public static func inspect(_ bytes: Data, bitmap: Bool = false) throws -> (ImageFile, Data) {
+    public static func inspect(_ bytes: Data, bitmap: Bool = false, preserveEncodedFile: Bool = false) throws -> (ImageFile, Data) {
         guard !bytes.isEmpty, bytes.count <= Limits.imageBytes || (bitmap && bytes.count <= 210_000_000) else {
             throw LayerError("单张图片不能超过 50 MB。")
         }
@@ -158,7 +158,9 @@ public enum Media {
             format = "bitmap"
         }
         let rotate = (properties[kCGImagePropertyOrientation] as? Int ?? 1) >= 5
-        if bitmap && format != "png" {
+        // A named file captured from the clipboard may already be a storage-ready
+        // JPEG or HEIC. Keep its bytes and orientation, just as for a file import.
+        if bitmap && format != "png" && (!preserveEncodedFile || format == "bitmap") {
             guard let cg = thumbnail(source, maxPixels: max(width, height)) else { throw LayerError("无法读取位图，请尝试选取原文件。") }
             return try inspect(png(cg))
         }
@@ -312,7 +314,7 @@ public struct Intake: Sendable {
         }
     }
     private func stageImage(_ bytes: Data, bitmap: Bool, name: String?, source: String?) throws -> StagedCard {
-        let (file, data) = try Media.inspect(bytes, bitmap: bitmap)
+        let (file, data) = try Media.inspect(bytes, bitmap: bitmap, preserveEncodedFile: name != nil)
         let tmp = paths.pending.appendingPathComponent(UUID().uuidString)
         do {
             try data.write(to: tmp, options: [.atomic])

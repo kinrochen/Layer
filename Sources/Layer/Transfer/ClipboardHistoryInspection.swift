@@ -67,6 +67,7 @@ extension ClipboardHistory {
         history.clear()
         history.capture()
         try check(history.entries.isEmpty && board.data(forType: .png) == png, "清除历史影响了剪贴板")
+        try inspectPhotos(image, png: png)
         for i in 0...50 {
             try Exchange.copyString("样本 \(i)", to: board)
             history.capture()
@@ -82,6 +83,63 @@ extension ClipboardHistory {
         history.capture()
         try check(history.entries.first?.title == "样本 15", "补录了暂停期间的内容")
         print("QA clipboard history opt-in, privacy markers, restore, search, mixed files, PNG, dedup and limits passed")
+    }
+
+    private static func inspectPhotos(_ image: CGImage, png: Data) throws {
+        guard let jpeg = NSBitmapImageRep(cgImage: image).representation(using: .jpeg, properties: [:]) else {
+            throw LayerError("无法准备测试 JPEG")
+        }
+        let board = NSPasteboard.withUniqueName()
+        let history = ClipboardHistory(board: board)
+        history.start()
+        defer { history.stop(); board.releaseGlobally() }
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let url = root.appendingPathComponent("临时照片.jpg")
+        try jpeg.write(to: url)
+        func copyFile(_ location: URL, companion: Data? = nil) throws -> ClipboardEntry {
+            let item = NSPasteboardItem()
+            item.setString(location.absoluteString, forType: .fileURL)
+            if let companion { item.setData(companion, forType: .png) }
+            board.clearContents()
+            guard board.writeObjects([item]) else { throw LayerError("剪贴板图片写入失败") }
+            history.capture()
+            guard let entry = history.entries.first else { throw LayerError("未记录剪贴板图片") }
+            return entry
+        }
+        let photo = try copyFile(url)
+        guard photo.thumbnail != nil, photo.title == url.lastPathComponent, photo.subtitle == "8 × 8",
+              case .bitmap(let original, let name, _) = photo.inputs.first, original == jpeg, name == url.lastPathComponent
+        else { throw LayerError("剪贴板历史 · JPEG 文件没有生成图片预览和原图快照") }
+        try history.restore(photo)
+        guard board.pasteboardItems?.first?.types.contains(.fileURL) == true, board.data(forType: Exchange.jpg) == jpeg
+        else { throw LayerError("剪贴板历史 · 还原时遗漏文件地址或原图") }
+        try FileManager.default.removeItem(at: url)
+        try history.restore(photo)
+        guard board.pasteboardItems?.first?.types.contains(.fileURL) == false, board.data(forType: Exchange.jpg) == jpeg
+        else { throw LayerError("剪贴板历史 · 原件失效后没有只还原图片") }
+
+        let fallback = try copyFile(url, companion: png)
+        guard fallback.thumbnail != nil, fallback.title == url.lastPathComponent,
+              case .bitmap(let fallbackData, let fallbackName, _) = fallback.inputs.first,
+              fallbackData == png, fallbackName == "临时照片.png"
+        else { throw LayerError("剪贴板历史 · 无法访问 JPEG 时没有使用随附的 PNG") }
+        // The URL might not be vended at all. Simulate AppKit returning no NSURL,
+        // independently of whether the current system still supplies the deleted path.
+        guard let item = board.pasteboardItems?.first, let denied = Self.photoEntry(item, url: nil),
+              denied.thumbnail != nil, case .bitmap(let data, _, _) = denied.inputs.first, data == png
+        else { throw LayerError("剪贴板历史 · 缺少 NSURL 时丢失附带的 PNG") }
+        try history.restore(fallback)
+        guard board.data(forType: .png) == png, board.pasteboardItems?.first?.types.contains(.fileURL) == false
+        else { throw LayerError("剪贴板历史 · 位图回退仍携带失效地址") }
+        let text = root.appendingPathComponent("资料.txt")
+        try png.write(to: text)
+        let ordinary = try copyFile(text, companion: png)
+        guard ordinary.thumbnail == nil, case .file = ordinary.inputs.first else {
+            throw LayerError("剪贴板历史 · 普通文件被误当成图片")
+        }
+        print("QA clipboard JPEG file preview, expired URL, companion PNG and ordinary file passed")
     }
 }
 #endif

@@ -55,6 +55,20 @@ final class ImageTests: XCTestCase {
         }
     }
 
+    func testClipboardImageFileSnapshotPreservesJPEGAndHEICBytes() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let library = try LibraryHome(root: root).open()
+        let jpeg = try encoded(.jpeg, orientation: 6), heic = try encoded(.heic)
+        let prep = try Intake(paths: library.paths).prepare([.bitmap(jpeg, name: "临时.jpg"), .bitmap(heic, name: "预览.heic")])
+        XCTAssertEqual(prep.failures.map(\.reason), [])
+        let result = try library.insert(prep, into: Folder.inboxID)
+        let images = result.added.compactMap { library.state.cards[$0]?.image }
+        XCTAssertEqual(images.map(\.format), ["jpg", "heic"])
+        XCTAssertEqual(images.map(\.pixelWidth), [128, 192])
+        XCTAssertEqual(try images.map { try library.paths.checkedImage($0) }, [jpeg, heic])
+    }
+
     func testClipboardBitmapNormalizesRotationOnceAndConvertsToPNG() throws {
         for type in [UTType.jpeg, .tiff] {
             let bytes = try encoded(type, orientation: 6)

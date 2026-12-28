@@ -2,6 +2,7 @@ import AppKit
 import Combine
 import ImageIO
 import LayerCore
+import UniformTypeIdentifiers
 
 struct ClipboardEntry: Identifiable {
     let id = UUID()
@@ -127,6 +128,12 @@ final class ClipboardHistory: ObservableObject {
         let values = try entry.items.map { data in
             let item = NSPasteboardItem()
             for (type, bytes) in data {
+                // Some paste targets prefer the file URL. Never send a stale or replaced
+                // original in place of the selected snapshot.
+                if type == .fileURL, data.count > 1 {
+                    guard let url = URL(dataRepresentation: bytes, relativeTo: nil),
+                          let original = Self.localPhoto(url), data.values.contains(original) else { continue }
+                }
                 guard item.setData(bytes, forType: type) else { throw LayerError("无法还原这条记录。") }
             }
             return item
@@ -139,14 +146,85 @@ final class ClipboardHistory: ObservableObject {
         promote(latest)
     }
 
+    // Only a single copied local image may be read while recording. Don't follow
+    // aliases, download cloud placeholders or open generic file attachments.
+    private static func localPhoto(_ url: URL) -> Data? {
+        guard url.isFileURL, url.host?.isEmpty != false || url.host == "localhost",
+              DocumentKind(url.lastPathComponent) == .photo else { return nil }
+        let lease = FileLease(url)
+        defer { withExtendedLifetime(lease) {} }
+        guard (try? url.resourceValues(forKeys: [.volumeIsLocalKey]))?.volumeIsLocal == true,
+              let size = (try? References.regular(url))?.fileSize, (1...byteLimit).contains(size),
+              let file = try? FileHandle(forReadingFrom: url) else { return nil }
+        defer { try? file.close() }
+        // Copy into memory, not a mapping owned by an app that can truncate or
+        // delete its temporary file before the user chooses a history item.
+        guard let bytes = try? file.read(upToCount: size + 1), bytes.count == size else { return nil }
+        return bytes
+    }
+
+    private static func photo(_ data: Data, preview: Bool)
+        -> (type: NSPasteboard.PasteboardType, dimensions: String, thumbnail: NSImage?, cost: Int)? {
+        guard !data.isEmpty, data.count <= byteLimit,
+              let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
+              let identifier = CGImageSourceGetType(source), CGImageSourceGetCount(source) > 0,
+              let info = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = info[kCGImagePropertyPixelWidth] as? Int,
+              let height = info[kCGImagePropertyPixelHeight] as? Int,
+              height > 0, width > 0, width <= Limits.imagePixels / height else { return nil }
+        let type = NSPasteboard.PasteboardType(identifier as String)
+        guard Exchange.bitmapTypes.contains(type) || type.rawValue == UTType.heif.identifier else { return nil }
+        let rotated = (5...8).contains(info[kCGImagePropertyOrientation] as? Int ?? 1)
+        let dimensions = rotated ? "\(height) × \(width)" : "\(width) × \(height)"
+        guard preview else { return (type, dimensions, nil, 0) }
+        guard let image = Media.thumbnail(source, maxPixels: 384) else { return nil }
+        return (type, dimensions, NSImage(cgImage: image, size: .zero), image.bytesPerRow * image.height)
+    }
+
+    static func photoEntry(_ item: NSPasteboardItem, url: URL?) -> ClipboardEntry? {
+        let file = url ?? item.string(forType: .fileURL).flatMap { URL(string: $0) }
+        let name = (file?.lastPathComponent).flatMap { $0.isEmpty ? nil : $0 }
+        if let name, DocumentKind(name) != .photo { return nil }
+        func snapshot(_ data: Data, original: URL?) -> ClipboardEntry? {
+            guard let image = photo(data, preview: true) else { return nil }
+            var fields = [image.type: data]
+            if let original { fields[.fileURL] = Data(original.absoluteString.utf8) }
+            let cost = fields.values.reduce(image.cost) { $0 + $1.count }
+            guard cost <= byteLimit else { return nil }
+            // Keep the copied filename searchable, but use the actual stored format
+            // when a provider supplied, e.g., PNG bytes for a missing JPEG.
+            let filename = name.flatMap { label -> String? in
+                let ext = (label as NSString).pathExtension.lowercased()
+                let format: String
+                if image.type == Exchange.jpg { format = ext == "jpeg" ? "jpeg" : "jpg" }
+                else if image.type == Exchange.heic || image.type.rawValue == UTType.heif.identifier {
+                    format = ext == "heif" ? "heif" : "heic"
+                } else { format = "png" }
+                return ext == format ? label : (label as NSString).deletingPathExtension + "." + format
+            }
+            return ClipboardEntry(inputs: [.bitmap(data, name: filename)], title: name ?? "图片", subtitle: image.dimensions,
+                                  symbol: "photo", thumbnail: image.thumbnail, items: [fields], bytes: cost)
+        }
+        if let url, let bytes = localPhoto(url), let entry = snapshot(bytes, original: url) { return entry }
+        // Browser and chat providers can include an inaccessible temporary URL
+        // alongside a fully usable image. Keep the bytes, not the broken URL.
+        for type in Exchange.bitmapTypes where item.types.contains(type) {
+            if let bytes = item.data(forType: type), let entry = snapshot(bytes, original: nil) { return entry }
+        }
+        return nil
+    }
+
     private func snapshot() -> ClipboardEntry? {
         guard let values = board.pasteboardItems, !values.isEmpty, values.count <= Limits.count,
               !values.contains(where: { $0.types.contains { Self.excluded.contains($0.rawValue) } })
         else { return nil }
-        // Resolve file URLs via AppKit for sandbox access. Never read the file's contents while monitoring.
+        // Resolve file URLs via AppKit for sandbox access.
         let files = values.filter { $0.types.contains(.fileURL) }.count
         let urls = files == 0 ? [] :
             board.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+        if values.count == 1, files == 1, let photo = Self.photoEntry(values[0], url: urls.first) {
+            return photo
+        }
         guard urls.count == files else { return nil }
         var fileIndex = 0
         var inputs: [Incoming] = []
@@ -181,18 +259,10 @@ final class ClipboardHistory: ObservableObject {
             let name = item.string(forType: Exchange.urlName) ?? meta?.dropFirst().first?.first
             let plain = item.string(forType: .string)
             if let image, let data = fields[image] {
-                guard let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
-                      let info = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
-                      let width = info[kCGImagePropertyPixelWidth] as? Int,
-                      let height = info[kCGImagePropertyPixelHeight] as? Int,
-                      height > 0, width > 0, width <= Limits.imagePixels / height else { return nil }
-                if values.count == 1 {
-                    dimensions = "\(width) × \(height)"
-                    if let preview = Media.thumbnail(source, maxPixels: 96) {
-                        thumbnail = NSImage(cgImage: preview, size: .zero)
-                        bytes += preview.bytesPerRow * preview.height
-                    }
-                }
+                guard let photo = Self.photo(data, preview: values.count == 1) else { return nil }
+                dimensions = photo.dimensions
+                thumbnail = photo.thumbnail
+                bytes += photo.cost
                 inputs.append(.bitmap(data, origin: address))
             } else if let address, Addresses.web(address) != nil, plain == nil || plain == address || plain == name {
                 inputs.append(.web(address, title: name))
@@ -217,7 +287,10 @@ final class ClipboardHistory: ObservableObject {
         } else {
             title = first.label.layerTitle
             switch first {
-            case .file: detail = "文件"; symbol = "doc"
+            case .file(let url, _):
+                let photo = DocumentKind(url.lastPathComponent) == .photo
+                detail = photo ? "图片文件 · 无预览" : "文件"
+                symbol = photo ? "photo" : "doc"
             case .bitmap: detail = dimensions ?? "图片"; symbol = "photo"
             case .web(let url, _): detail = title == url ? "链接" : url; symbol = "link"
             case .text(let body):

@@ -51,6 +51,16 @@ struct ClipboardHistoryView: View {
                     }
                 } else {
                     list(entries, current: current?.id)
+                    if let image = current?.thumbnail {
+                        Divider()
+                        Image(nsImage: image).resizable().scaledToFit()
+                            .clipShape(RoundedRectangle(cornerRadius: 5))
+                            .padding(.vertical, 8).padding(.horizontal, 16)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: min(150, (controller.panel?.contentLayoutRect.height ?? 464) * 0.31))
+                            .background(Color.black.opacity(0.09))
+                            .accessibilityLabel("所选图片预览")
+                    }
                 }
                 Divider()
                 footer.disabled(current == nil)
@@ -101,11 +111,11 @@ struct ClipboardHistoryView: View {
     private func row(_ item: ClipboardEntry, index: Int, selected: Bool) -> some View {
         HStack(spacing: 4) {
             Button {
-                controller.restoreSelection(item)
+                controller.select(item)
             } label: {
                 HStack(spacing: 11) {
                     if let image = item.thumbnail {
-                        Image(nsImage: image).resizable().scaledToFill().frame(width: 36, height: 36)
+                        Image(nsImage: image).resizable().scaledToFill().frame(width: 44, height: 42)
                             .clipShape(RoundedRectangle(cornerRadius: 8))
                     } else {
                         Image(systemName: item.symbol).font(.system(size: 16, weight: .medium))
@@ -114,6 +124,7 @@ struct ClipboardHistoryView: View {
                     }
                     VStack(alignment: .leading, spacing: 4) {
                         Text(item.title).layerText(14, .medium).lineLimit(1)
+                            .truncationMode(item.thumbnail == nil ? .tail : .middle)
                         HStack(spacing: 6) {
                             Text(item.subtitle).lineLimit(1)
                             Text("·")
@@ -126,7 +137,7 @@ struct ClipboardHistoryView: View {
                     }
                 }
                 .contentShape(Rectangle())
-            }.buttonStyle(.plain).help("重新复制到剪贴板")
+            }.buttonStyle(.plain).help(item.thumbnail == nil ? "选择这条记录" : "选择并预览图片")
             ToolButton("tray.and.arrow.down", "放入暂存区", side: 28, point: 15) { controller.saveToInbox(item) }
             if hover == item.id || selected {
                 ToolButton("xmark", "删除这条记录", side: 24, point: 11) { controller.remove(item) }
