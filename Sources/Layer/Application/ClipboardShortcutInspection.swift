@@ -17,7 +17,7 @@ extension AppDelegate {
             while let task = model.importTask { await task.value }
         }
         guard let root = testRoot else { throw LayerError("缺少测试目录") }
-        try ClipboardHistory.inspect()
+        try await ClipboardHistory.inspect()
         let paste = NSPasteboard.withUniqueName()
         clipboard = ClipboardController(host: self, history: ClipboardHistory(board: paste))
         let history = clipboard.history

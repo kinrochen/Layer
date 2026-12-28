@@ -37,7 +37,7 @@ extension AppDelegate {
         let marker = "LayerClipboardArchive-QA-0123456789"
         history.attach(archive)
         if !reopen {
-            try ClipboardHistory.inspect()
+            try await ClipboardHistory.inspect()
             history.start()
             try Exchange.copyString(marker, to: board)
             history.capture()

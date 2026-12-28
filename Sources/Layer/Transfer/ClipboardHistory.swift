@@ -96,7 +96,7 @@ final class ClipboardHistory: ObservableObject {
         Task {
             defer { isRestoring = false }
             do {
-                if let snapshot = try await archive.load() { try restoreHistory(snapshot) }
+                if let snapshot = try await archive.load() { try await restoreHistory(snapshot) }
                 needsRestore = false
                 archiveIssue = nil
             } catch {
@@ -495,13 +495,20 @@ extension ClipboardHistory {
 
     func snapshot() -> Snapshot { Snapshot(entries: entries) }
 
-    func restoreHistory(_ snapshot: Snapshot) throws {
+    func restoreHistory(_ snapshot: Snapshot) async throws {
         let invalid = LayerError("无法读取剪贴板历史。")
         guard entries.isEmpty else { throw invalid }
         var restored: [ClipboardEntry] = []
         var ids = Set<UUID>()
         var remaining = Self.byteLimit
+        var slice = ContinuousClock.now
         for record in snapshot.records {
+            // AppKit reconstructs RTF and thumbnails on the main actor. Break up
+            // a large archive so startup and panel events can still be handled.
+            if slice.duration(to: .now) >= .milliseconds(8) {
+                try await Task.sleep(for: .milliseconds(1))
+                slice = .now
+            }
             guard ids.insert(record.id).inserted, record.date.timeIntervalSinceReferenceDate.isFinite,
                   !record.isPinned || restored.last?.isPinned != false,
                   var entry = Self.archivedEntry(record, budget: remaining), entry.bytes <= remaining
