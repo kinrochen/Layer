@@ -45,9 +45,13 @@ for ((i=0; i<120; i++)); do
 done
 grep '^screen ' "$base/partner.log"
 export LAYER_QA_DESTINATION="$(awk '/^screen /{print $NF}' "$base/partner.log")"
-unset LAYER_QA_LIVE
+unset LAYER_QA_LIVE LAYER_QA_CLIPBOARD_ONLY
+if [[ "${1:-}" == clipboard ]]; then export LAYER_QA_CLIPBOARD_ONLY=1; fi
 NSUnbufferedIO=YES LAYER_QA_PARTNER="$peer" LAYER_QA_ROOT=container LAYER_QA_WORKLOAD=board-focus \
     "$app/Contents/MacOS/Layer" 2>&1 | tee "$base/board-focus.log"
 grep -q "^QA results .*/$identifier/Data/tmp/Layer-Tests-$LAYER_QA_TOKEN" "$base/board-focus.log"
-test "$(grep -c '^QA board focus: .*passed$' "$base/board-focus.log")" -eq 4
+grep -q '^QA clipboard history panel .*passed$' "$base/board-focus.log"
+if [[ "${1:-}" != clipboard ]]; then
+    test "$(grep -c '^QA board focus: .*passed$' "$base/board-focus.log")" -eq 4
+fi
 grep -q '^QA finished' "$base/board-focus.log"

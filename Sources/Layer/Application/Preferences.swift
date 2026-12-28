@@ -4,18 +4,18 @@ import LayerCore
 import SwiftUI
 
 enum ShortcutAction: UInt32, CaseIterable {
-    case toggle = 1, inbox = 2
+    case toggle = 1, clipboard = 2
 
     var preference: WritableKeyPath<Preferences, Shortcut> {
         switch self {
         case .toggle: \.shortcut
-        case .inbox: \.inboxShortcut
+        case .clipboard: \.clipboardShortcut
         }
     }
     var title: String {
         switch self {
         case .toggle: "呼出或收起 Layer"
-        case .inbox: "粘贴到暂存区"
+        case .clipboard: "剪贴板历史"
         }
     }
 }
@@ -25,7 +25,7 @@ struct Shortcut: Codable, Equatable {
     var modifiers: UInt32 = UInt32(optionKey | shiftKey)
     var key = "空格"
     var enabled = true
-    static var inboxDefault: Shortcut {
+    static var clipboardDefault: Shortcut {
         var value = Shortcut()
         value.code = UInt32(kVK_ANSI_V)
         value.key = "V"
@@ -36,6 +36,10 @@ struct Shortcut: Codable, Equatable {
         enabled && other.enabled && code == other.code && modifiers == other.modifiers
     }
     var label: String { enabled ? combination : "已关闭" }
+    var historyNumber: Int? {
+        guard enabled, modifiers == UInt32(cmdKey), let number = Int(key), (1...9).contains(number) else { return nil }
+        return number
+    }
     var combination: String {
         var s = ""
         if modifiers & UInt32(controlKey) != 0 { s += "⌃" }
@@ -101,11 +105,20 @@ struct Preferences: Codable, Equatable {
     var showHandle = true
     var paused = false
     var shortcut = Shortcut()
-    // Missing in older preferences. Never opt anyone into a clipboard shortcut on upgrade.
+    // Preserve the old one-shot binding, but its consent never covered continuous recording.
     private var storedInboxShortcut: Shortcut?
-    var inboxShortcut: Shortcut {
-        get { storedInboxShortcut ?? .inboxDefault }
-        set { storedInboxShortcut = newValue }
+    private var storedClipboardShortcut: Shortcut?
+    var clipboardShortcut: Shortcut {
+        get {
+            if let storedClipboardShortcut { return storedClipboardShortcut }
+            var key = storedInboxShortcut ?? .clipboardDefault
+            key.enabled = false
+            return key
+        }
+        set {
+            storedClipboardShortcut = newValue
+            storedInboxShortcut = nil
+        }
     }
     var textScale = 1.0
     var introSeen = false
@@ -168,7 +181,7 @@ struct Preferences: Codable, Equatable {
     }
 }
 
-/// Registers one system shortcut. No key-event tap, tracking permission or clipboard polling.
+/// Registers one system shortcut without a global keyboard event tap.
 final class GlobalShortcut {
     private var handler: EventHandlerRef?
     private var reference: EventHotKeyRef?
@@ -177,7 +190,7 @@ final class GlobalShortcut {
     private var pressed = false
     init(_ action: ShortcutAction = .toggle) {
         identifier = EventHotKeyID(signature: 0x4C595230, id: action.rawValue)
-        let kinds = action == .inbox ? [kEventHotKeyPressed, kEventHotKeyReleased] : [kEventHotKeyPressed]
+        let kinds = action == .clipboard ? [kEventHotKeyPressed, kEventHotKeyReleased] : [kEventHotKeyPressed]
         let events = kinds.map {
             EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32($0))
         }
@@ -199,7 +212,7 @@ final class GlobalShortcut {
                     target.pressed = false
                 } else if target.reference != nil && !target.pressed {
                     target.pressed = true
-                    // Snapshot the pasteboard on this press, before another copy can replace it.
+                    // Cycle once per physical press, ignoring key repeat.
                     target.onPress?()
                 }
                 return noErr
@@ -215,8 +228,8 @@ final class GlobalShortcut {
         }
         guard shortcut.enabled else { return true }
         guard handler != nil else { return false }
-        // A shared registration could paste whenever another app's shortcut fires.
-        let options = identifier.id == ShortcutAction.inbox.rawValue ? UInt32(kEventHotKeyExclusive) : 0
+        // A shared registration could show history when another app's shortcut fires.
+        let options = identifier.id == ShortcutAction.clipboard.rawValue ? UInt32(kEventHotKeyExclusive) : 0
         return RegisterEventHotKey(
             shortcut.code, shortcut.modifiers, identifier, GetApplicationEventTarget(), options, &reference) == noErr
     }

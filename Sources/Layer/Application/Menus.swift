@@ -168,11 +168,12 @@ extension AppDelegate {
             }
             if model.surface != .hidden { menu.command("收起", symbol: "chevron.right") { model.collapse() } }
             menu.command("在普通窗口中打开", symbol: "macwindow") { [weak self] in self?.showOrdinary() }
-            let paste = model.preferences.inboxShortcut
-            let hint = paste.enabled && !settingsNavigation.inboxKeyConflict ? "    " + paste.label : ""
-            menu.command(ShortcutAction.inbox.title + hint, symbol: "doc.on.clipboard", enabled: !model.captureKey) {
+            let history = model.preferences.clipboardShortcut
+            let hint = history.enabled && !settingsNavigation.clipboardKeyConflict ? "    " + history.label : ""
+            menu.command(ShortcutAction.clipboard.title + hint, symbol: "doc.on.clipboard", enabled: !model.captureKey) {
                 [weak self] in
-                self?.pasteIntoInbox { try Exchange.read(.general) }
+                // Let the status menu finish tracking before the panel takes keyboard focus.
+                DispatchQueue.main.async { [weak self] in self?.clipboard.showOrAdvance() }
             }
             menu.command("打开暂存区", symbol: "tray.and.arrow.down") {
                 model.open(Folder.inboxID, screen: AppDelegate.pointerScreen)
@@ -220,21 +221,23 @@ extension AppDelegate {
             menu.command("设置…", ",", symbol: "gearshape") { [weak self] in self?.showSettings() }
             menu.command("使用帮助…", symbol: "questionmark.circle") { [weak self] in self?.presentPage(.guide) }
             if model.keyConflict { menu.command("快捷键冲突，重新设置…") { [weak self] in self?.showSettings(tab: 1) } }
-            if settingsNavigation.inboxKeyConflict {
-                menu.command("暂存快捷键冲突，重新设置…") { [weak self] in self?.showSettings(tab: 1) }
+            if settingsNavigation.clipboardKeyConflict {
+                menu.command("剪贴板快捷键冲突，重新设置…") { [weak self] in self?.showSettings(tab: 1) }
             }
             menu.split()
             menu.command("退出 Layer", "q") { NSApp.terminate(nil) }
             return
         }
+        let history = clipboard.panel?.isKeyWindow == true
         let floating = model.floatingPrompter?.panel.isKeyWindow == true
-        if menu.title == "编辑", floating || model.canvas?.editingPlugin == true {
+        if menu.title == "编辑", history || floating || model.canvas?.editingPlugin == true {
             for (label, name, key) in [("撤销", "undo:", "z"), ("重做", "redo:", "Z"), ("剪切", "cut:", "x"),
                                        ("复制", "copy:", "c"), ("粘贴", "paste:", "v"), ("全选", "selectAll:", "a")] {
                 menu.addItem(withTitle: label, action: NSSelectorFromString(name), keyEquivalent: key)
             }
             return
         }
+        if history { return }
         if floating {
             if menu.title == "文件" {
                 menu.command("收回提词器", "w") { [weak model] in model?.floatingPrompter?.requestClose() }

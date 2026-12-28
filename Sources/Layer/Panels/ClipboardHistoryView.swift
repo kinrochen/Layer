@@ -1,0 +1,165 @@
+import AppKit
+import LayerCore
+import SwiftUI
+
+struct ClipboardHistoryView: View {
+    @ObservedObject var controller: ClipboardController
+    @ObservedObject var history: ClipboardHistory
+    @FocusState private var searching: Bool
+    @State private var hover: UUID?
+
+    var body: some View {
+        let entries = controller.results
+        let current = controller.selected(in: entries)
+        VStack(spacing: 0) {
+            HStack(spacing: 5) {
+                Image(systemName: "doc.on.clipboard").font(.system(size: 16, weight: .medium)).foregroundStyle(Ink.accent)
+                Text("剪贴板历史").layerText(16, .semibold)
+                if history.isRecording {
+                    Text("\(history.entries.count) / 50").monospacedDigit().layerText(12, .regular, Ink.secondary)
+                        .padding(.leading, 4)
+                }
+                Spacer()
+                if !history.entries.isEmpty, !controller.confirmingClear {
+                    ToolButton("trash", "清空历史", side: 28, point: 14) { controller.confirmingClear = true }
+                }
+                ToolButton("gearshape", "剪贴板设置", side: 28, point: 15) { controller.settings() }
+                ToolButton("xmark", "关闭  Esc", side: 28, point: 13) { controller.dismiss() }
+            }.padding(.leading, 19).padding(.trailing, 12).padding(.vertical, 12)
+            if let issue = controller.problem ?? history.issue {
+                Text(issue).layerText(13, .medium, Ink.warning).frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 18).padding(.bottom, 10)
+            }
+            if controller.confirmingClear {
+                empty("trash", "清空全部历史？", "系统剪贴板和已放入暂存区的资料会保留。") {
+                    HStack {
+                        Pill("取消") { controller.confirmingClear = false }
+                        Pill("清空历史", style: .accent) { controller.clear() }
+                    }
+                }
+            } else if !history.isRecording {
+                empty("doc.on.clipboard", "从下一次复制开始", "开启后，最近 50 条记录只保留在本机内存中。\n锁屏、退出 Layer 或关闭历史时清空。") {
+                    Pill("开启剪贴板历史", style: .accent) { controller.enable() }
+                }
+            } else {
+                search
+                if history.entries.isEmpty {
+                    empty("square.on.square", "还没有复制记录", "在其他应用复制文字、链接、图片或文件后，\n按快捷键回来查看。") { EmptyView() }
+                } else if entries.isEmpty {
+                    empty("magnifyingglass", "没有找到匹配的记录", "换个关键词，或清除搜索查看全部。") {
+                        Pill("清除搜索") { controller.query = ""; searching = true }
+                    }
+                } else {
+                    list(entries, current: current?.id)
+                }
+                Divider()
+                footer.disabled(current == nil)
+            }
+        }
+        .foregroundStyle(Ink.primary)
+        .background(ShellBackground(radius: 20))
+        .onChange(of: controller.panel != nil) { _, visible in
+            searching = visible && history.isRecording
+            hover = nil
+        }
+    }
+
+    private var search: some View {
+        HStack(spacing: 9) {
+            Image(systemName: "magnifyingglass").foregroundStyle(Ink.secondary)
+            TextField("搜索内容、网址或文件名", text: $controller.query)
+                .textFieldStyle(.plain).font(.system(size: 14)).focused($searching)
+                .onAppear { searching = controller.panel != nil }
+            if !controller.query.isEmpty {
+                ToolButton("xmark.circle.fill", "清除搜索", side: 24) { controller.query = ""; searching = true }
+            }
+        }
+        .padding(.horizontal, 11).frame(height: 36)
+        .background(Ink.tool, in: RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(searching ? Ink.accent.opacity(0.44) : Ink.line))
+        .padding(.horizontal, 14).padding(.bottom, 8)
+    }
+
+    private func list(_ entries: [ClipboardEntry], current: UUID?) -> some View {
+        ScrollViewReader { reader in
+            ScrollView {
+                LazyVStack(spacing: 2) {
+                    ForEach(Array(entries.enumerated()), id: \.element.id) { index, item in
+                        row(item, index: index, selected: item.id == current).id(item.id)
+                    }
+                }.padding(.horizontal, 10).padding(.vertical, 2)
+            }
+            .onChange(of: current) { _, id in
+                if let id { reader.scrollTo(id) }
+            }
+            .onChange(of: controller.panel != nil) { _, visible in
+                if visible, let id = entries.first?.id { reader.scrollTo(id, anchor: .top) }
+            }
+        }
+    }
+
+    private func row(_ item: ClipboardEntry, index: Int, selected: Bool) -> some View {
+        HStack(spacing: 4) {
+            Button {
+                controller.restoreSelection(item)
+            } label: {
+                HStack(spacing: 11) {
+                    if let image = item.thumbnail {
+                        Image(nsImage: image).resizable().scaledToFill().frame(width: 36, height: 36)
+                            .clipShape(RoundedRectangle(cornerRadius: 8))
+                    } else {
+                        Image(systemName: item.symbol).font(.system(size: 16, weight: .medium))
+                            .foregroundStyle(Ink.accent).frame(width: 36, height: 36)
+                            .background(Ink.accent.opacity(0.09), in: RoundedRectangle(cornerRadius: 9))
+                    }
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(item.title).layerText(14, .medium).lineLimit(1)
+                        HStack(spacing: 6) {
+                            Text(item.subtitle).lineLimit(1)
+                            Text("·")
+                            Text(item.date, style: .time).fixedSize()
+                        }.font(.system(size: 12)).foregroundStyle(Ink.secondary)
+                    }
+                    Spacer(minLength: 0)
+                    if controller.numberHint(index + 1) {
+                        Text("⌘\(index + 1)").monospacedDigit().layerText(12, .medium, Ink.secondary)
+                    }
+                }
+                .contentShape(Rectangle())
+            }.buttonStyle(.plain).help("重新复制到剪贴板")
+            ToolButton("tray.and.arrow.down", "放入暂存区", side: 28, point: 15) { controller.saveToInbox(item) }
+            if hover == item.id || selected {
+                ToolButton("xmark", "删除这条记录", side: 24, point: 11) { controller.remove(item) }
+            } else {
+                Color.clear.frame(width: 24)
+            }
+        }
+        .padding(.leading, 10).padding(.trailing, 6).frame(height: 58)
+        .background(selected ? Ink.selected : hover == item.id ? Ink.hover : .clear, in: RoundedRectangle(cornerRadius: 11))
+        .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .onHover { inside in
+            if inside { hover = item.id } else if hover == item.id { hover = nil }
+        }
+    }
+
+    private var footer: some View {
+        HStack(spacing: 9) {
+            Text("↑ ↓  选择").layerText(12, .regular, Ink.secondary)
+            Spacer()
+            Pill("放入暂存区  ⌘↵", "tray.and.arrow.down", height: 30) { controller.saveToInbox() }
+            Pill("复制  ↵", style: .accent, height: 30) { controller.restoreSelection() }
+        }
+        .padding(.horizontal, 16).padding(.vertical, 11)
+    }
+
+    private func empty<Actions: View>(_ icon: String, _ title: String, _ detail: String,
+                                     @ViewBuilder actions: () -> Actions) -> some View {
+        VStack(spacing: 11) {
+            Image(systemName: icon).font(.system(size: 30)).foregroundStyle(Ink.accent).padding(.bottom, 5)
+            Text(title).layerText(16, .semibold)
+            Text(detail).layerText(13, .regular, Ink.secondary).multilineTextAlignment(.center).lineSpacing(4)
+            actions().padding(.top, 7)
+        }.frame(maxWidth: .infinity, maxHeight: .infinity).padding(.bottom, 24)
+    }
+}

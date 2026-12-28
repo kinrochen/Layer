@@ -55,6 +55,47 @@ extension AppDelegate {
             try check(previousApp == nil && statusHint.contains("回到空间"), "后台唤回提示或焦点来源错误")
         }
 
+        func checkHistory() async throws {
+            let paste = NSPasteboard.withUniqueName()
+            clipboard = ClipboardController(host: self, history: ClipboardHistory(board: paste))
+            let originalKey = model.preferences.clipboardShortcut
+            defer {
+                model.preferences.clipboardShortcut = originalKey
+                clipboard.reset()
+                paste.releaseGlobally()
+            }
+            let previous = model.surface
+            model.preferences.clipboardShortcut.enabled = true
+            try Exchange.copyString("后台暂存，继续写作", to: paste)
+            let change = paste.changeCount
+            func focusState(_ when: String) {
+                let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
+                print("QA clipboard", when, "frontmost partner", front == pid, "partner", partner.isActive,
+                      "Layer", NSApp.isActive, "nonactivating", clipboard.panel?.styleMask.contains(.nonactivatingPanel) == true,
+                      "surface", model.surface, "board key", board.isKeyWindow, "tray", tray.isVisible)
+            }
+            try await wait("打开剪贴板前目标应用未就绪") { partner.isActive && !NSApp.isActive }
+            focusState("before")
+            performShortcut(.clipboard)
+            try await wait("剪贴板小窗没有获得键盘焦点") { self.clipboard.panel?.isKeyWindow == true }
+            focusState("opened")
+            try check(clipboard.panel?.styleMask.contains(.nonactivatingPanel) == true
+                && !board.isKeyWindow && !tray.isVisible && model.surface == previous, "剪贴板小窗唤回了工作台")
+            try await wait("搜索框无法接收键盘输入") { self.clipboard.panel?.firstResponder is NSTextView }
+            try await wait("剪贴板小窗切换了前台应用") {
+                NSWorkspace.shared.frontmostApplication?.processIdentifier == pid && self.clipboard.panel?.isKeyWindow == true
+            }
+            focusState("typing")
+            clipboard.saveToInbox()
+            await model.importTask?.value
+            try await wait("暂存后剪贴板小窗未关闭或未交回焦点") {
+                self.clipboard.panel == nil && partner.isActive && !NSApp.isActive && hit() == destination
+            }
+            try check(paste.changeCount == change && model.surface == previous && !tray.isVisible
+                && model.state.list(Folder.inboxID).first?.body == "后台暂存，继续写作", "历史暂存改写了剪贴板或改变工作区")
+            print("QA clipboard history panel preserved partner focus, clipboard and original surface passed")
+        }
+
         makeMenus()
         guard let button = status?.button else { throw LayerError("未创建测试菜单栏图标") }
         defer { if let status { NSStatusBar.system.removeStatusItem(status) } }
@@ -65,6 +106,12 @@ extension AppDelegate {
         // Wait for launch-time focus changes before beginning the first round trip.
         try await waitForTray(350)
         try await activatePartner()
+        if env["LAYER_QA_CLIPBOARD_ONLY"] == "1" {
+            try check(model.surface == .hidden && !board.isVisible, "测试前工作区未隐藏")
+            try await checkHistory()
+            try check(!board.isVisible, "暂存后打开了工作台")
+            return
+        }
         model.open(folder, as: .board, screen: screen)
         NSApp.activate()
         board.makeKey()
@@ -106,16 +153,9 @@ extension AppDelegate {
         try await waitForTray()
         let draft = model.editor
         try await switchAway()
-        let originalKey = model.preferences.inboxShortcut
-        model.preferences.inboxShortcut.enabled = true
-        performShortcut(.inbox) { [.text("后台暂存，继续写作")] }
-        await model.importTask?.value
-        model.preferences.inboxShortcut = originalKey
-        try await waitForTray(120)
-        try check(partner.isActive && !NSApp.isActive && hit() == destination && boardInBackground
-            && model.page == .draft && model.editor == draft && model.currentID == folder
-            && model.state.list(Folder.inboxID).first?.body == "后台暂存，继续写作", "后台暂存抢占焦点或切换了工作夹")
-        print("QA inbox shortcut preserved partner focus, background board and draft passed")
+        try await checkHistory()
+        try check(boardInBackground && !tray.isVisible && model.page == .draft && model.editor == draft
+            && model.currentID == folder, "历史暂存改变了后台工作台或草稿")
         model.toggle(screen: screen)
         try await wait("快捷键未唤回空间") { NSApp.isActive && self.board.isKeyWindow }
         try check(previousApp?.processIdentifier == pid, "未记录刚刚离开的目标应用")

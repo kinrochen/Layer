@@ -40,6 +40,7 @@ extension AppDelegate {
         }
         observe(system, NSApplication.didChangeScreenParametersNotification) { $0.screensChanged() }
         observe(workspace, NSWorkspace.activeSpaceDidChangeNotification) { app in
+            app.clipboard.dismiss()
             app.transitionManager.finish()
             app.edges?.rebuild()
             if app.model.surface == .tray && !app.model.pinned && app.plainWindow == nil && !app.model.enteringSheet {
@@ -82,6 +83,7 @@ extension AppDelegate {
     }
     func sleep() {
         suspended = true
+        clipboard.reset()
         paletteSampler.cancel()
         model.floatingPrompter?.close()
         model.flush()
@@ -98,11 +100,15 @@ extension AppDelegate {
     }
     func wake() {
         // Locking the desktop can swallow the release of a held shortcut.
-        if suspended { inboxShortcut?.resetPress() }
+        if suspended { clipboardShortcut?.resetPress() }
         suspended = false
+        if model.preferences.clipboardShortcut.enabled && !clipboard.history.isRecording {
+            clipboard.history.start()
+        }
         edges?.rebuild()
     }
     private func screensChanged() {
+        clipboard.dismiss()
         transitionManager.finish()
         if model.surface == .tray && !model.enteringSheet && plainWindow == nil {
             draggingTray = false
@@ -117,23 +123,24 @@ extension AppDelegate {
     }
     func installShortcuts() {
         shortcut = GlobalShortcut(.toggle)
-        inboxShortcut = GlobalShortcut(.inbox)
+        clipboardShortcut = GlobalShortcut(.clipboard)
+        if model.preferences.clipboardShortcut.enabled { clipboard.history.start() }
         for action in ShortcutAction.allCases {
             binding(for: action)?.onPress = { [weak self] in
-                self?.performShortcut(action) { try Exchange.read(.general) }
+                self?.performShortcut(action)
             }
             restoreShortcut(action)
         }
     }
 
     private func binding(for action: ShortcutAction) -> GlobalShortcut? {
-        action == .toggle ? shortcut : inboxShortcut
+        action == .toggle ? shortcut : clipboardShortcut
     }
 
     private func setConflict(_ conflict: Bool, for action: ShortcutAction) {
         switch action {
         case .toggle: model.keyConflict = conflict
-        case .inbox: settingsNavigation.inboxKeyConflict = conflict
+        case .clipboard: settingsNavigation.clipboardKeyConflict = conflict
         }
     }
 
@@ -142,7 +149,7 @@ extension AppDelegate {
         setConflict(!(binding(for: action)?.update(saved) ?? true), for: action)
     }
 
-    func performShortcut(_ action: ShortcutAction, read: () throws -> [Incoming]) {
+    func performShortcut(_ action: ShortcutAction) {
         guard let model, !suspended, !model.enteringSheet else { return }
         let saved = model.preferences[keyPath: action.preference]
         guard saved.enabled else { return }
@@ -156,19 +163,17 @@ extension AppDelegate {
         }
         switch action {
         case .toggle:
-            if !model.keyConflict { model.toggle(screen: Self.pointerScreen) }
-        case .inbox:
-            if !settingsNavigation.inboxKeyConflict { pasteIntoInbox(read: read) }
-        }
-    }
-
-    func pasteIntoInbox(read: () throws -> [Incoming]) {
-        guard let model, !suspended, !model.enteringSheet, !model.captureKey, !model.outgoing else { return }
-        do {
-            let inputs = try read()
-            model.collectInboxPaste(inputs)
-        } catch {
-            model.inboxFeedback("未放入暂存区。\(error.localizedDescription)", error: true)
+            if !model.keyConflict {
+                // An existing global ⌘1…9 takes precedence over a panel key equivalent.
+                if clipboard.panel?.isKeyWindow == true, let number = saved.historyNumber {
+                    clipboard.copyNumber(number)
+                    return
+                }
+                clipboard.dismiss()
+                model.toggle(screen: Self.pointerScreen)
+            }
+        case .clipboard:
+            if !settingsNavigation.clipboardKeyConflict { clipboard.showOrAdvance() }
         }
     }
 
@@ -198,7 +203,7 @@ extension AppDelegate {
     // Only persist a replacement after the system accepts it.
     func finishShortcutRecording(_ candidate: Shortcut, register: (Shortcut) -> Bool) {
         let action = settingsNavigation.recording
-        let other: ShortcutAction = action == .toggle ? .inbox : .toggle
+        let other: ShortcutAction = action == .toggle ? .clipboard : .toggle
         let previous = model.preferences[keyPath: action.preference]
         defer { model.captureKey = false }
         let collision = candidate.conflicts(with: model.preferences[keyPath: other.preference])
@@ -216,6 +221,7 @@ extension AppDelegate {
 
     private func handleKey(_ event: NSEvent) -> Bool {
         guard let model, !model.enteringSheet else { return false }
+        if clipboard.panel?.isKeyWindow == true { return false }
         let code = event.keyCode, key = event.charactersIgnoringModifiers?.lowercased() ?? ""
         let command = event.modifierFlags.contains(.command)
         let esc = code == 53

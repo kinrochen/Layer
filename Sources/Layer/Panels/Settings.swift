@@ -10,7 +10,7 @@ final class SettingsNavigation: ObservableObject {
     @Published var tab = 0
     @Published var presentation = 0
     @Published var recording: ShortcutAction = .toggle
-    @Published var inboxKeyConflict = false
+    @Published var clipboardKeyConflict = false
     private var fittedTab: Int?
 
     /// Anchor the title bar while switching sections. The view remains
@@ -36,6 +36,7 @@ final class SettingsNavigation: ObservableObject {
 
 extension AppDelegate {
     func showSettings(tab: Int? = nil) {
+        clipboard.dismiss()
         if let tab { settingsNavigation.tab = tab }
         model.flush()
         showingSettings = true
@@ -67,6 +68,15 @@ extension AppDelegate {
         settingsNavigation.presentation &+= 1
         settings.makeKeyAndOrderFront(nil)
         if handlesDesktopEvents { NSApp.activate() }
+    }
+}
+
+private struct ClipboardPermissionHint: View {
+    @ObservedObject var history: ClipboardHistory
+    var body: some View {
+        if let issue = history.issue {
+            Text(issue).layerText(12, .medium, Ink.warning).fixedSize(horizontal: false, vertical: true)
+        }
     }
 }
 
@@ -232,7 +242,7 @@ struct SettingsPanel: View {
                 Divider()
                 ReadingSettings(model: model)
             }
-            Label("资料保存在这台 Mac 上。只有主动粘贴或按下暂存快捷键时，Layer 才会读取剪贴板。", systemImage: "lock")
+            Label("资料保存在这台 Mac 上。仅在开启剪贴板历史后，Layer 才会自动记录新复制的内容。", systemImage: "lock")
                 .layerText(12, .regular, Ink.secondary).padding(.horizontal, 6)
                 .fixedSize(horizontal: false, vertical: true)
         }.font(.system(size: 14))
@@ -256,10 +266,14 @@ struct SettingsPanel: View {
     @ViewBuilder private func shortcutRow(_ action: ShortcutAction) -> some View {
         let binding = model.preferences[keyPath: action.preference]
         let recording = model.captureKey && navigation.recording == action
-        let conflict = action == .toggle ? model.keyConflict : navigation.inboxKeyConflict
+        let conflict = action == .toggle ? model.keyConflict : navigation.clipboardKeyConflict
         HStack(spacing: 16) {
             Text(action.title).layerText(14, .medium)
             Spacer()
+            if action == .clipboard, binding.enabled {
+                Pill("查看历史", "clock", height: 32) { model.host?.clipboard.showOrAdvance() }
+                    .disabled(model.captureKey)
+            }
             Pill(recording ? "请按组合键…" : binding.combination, "keyboard", height: 32) {
                 if recording {
                     model.host?.cancelShortcutRecording()
@@ -276,6 +290,7 @@ struct SettingsPanel: View {
                     model.preferences[keyPath: action.preference].enabled = enabled
                 })
             ).labelsHidden().toggleStyle(.switch)
+                .accessibilityLabel(action == .clipboard ? "记录剪贴板历史并启用快捷键" : "启用呼出或收起 Layer 快捷键")
         }
         if navigation.recording == action, let hint = model.keyHint {
             Text(hint).layerText(12, .medium, conflict ? Ink.warning : Ink.secondary)
@@ -284,7 +299,11 @@ struct SettingsPanel: View {
         } else if action == .toggle {
             caption("点按组合键可修改。空间在后台时，按快捷键或单击菜单栏图标可回到原处。")
         } else {
-            caption("按下时读取一次剪贴板，直接放入暂存区。不会切换应用或工作夹。")
+            caption("开启后在本机内存保留最近 50 条复制记录，锁屏、退出或关闭时清空。")
+        }
+        if action == .clipboard, binding.enabled {
+            caption("快捷键只打开小窗。↑↓ 选择，回车重新复制，⌘↵ 放入暂存区。")
+            if let host = model.host { ClipboardPermissionHint(history: host.clipboard.history) }
         }
     }
     var edge: some View {
@@ -347,7 +366,7 @@ struct SettingsPanel: View {
             group {
                 shortcutRow(.toggle)
                 Divider()
-                shortcutRow(.inbox)
+                shortcutRow(.clipboard)
             }
             HStack {
                 Spacer()
@@ -361,7 +380,7 @@ struct SettingsPanel: View {
                     p.side = Preferences.defaultSide
                     p.paused = false
                     p.shortcut = Shortcut()
-                    p.inboxShortcut = .inboxDefault
+                    p.clipboardShortcut = .clipboardDefault
                     p.showHandle = true
                     p.edgeOpening = .dwell
                     p.dwellDelay = nil

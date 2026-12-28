@@ -86,7 +86,7 @@ final class EdgeController {
     private var shouldDisplay: Bool {
         guard let model, awake, model.surface == .hidden, !model.preferences.paused, !model.enteringSheet,
             !model.outgoing, model.host?.suspended != true, model.host?.showingSettings != true,
-            model.host?.trackingStatusMenu != true
+            model.host?.trackingStatusMenu != true, model.host?.clipboard.panel == nil
         else { return false }
         let options = NSApp.currentSystemPresentationOptions
         return !options.contains(.fullScreen) && !options.contains(.hideMenuBar)

@@ -47,7 +47,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     private var requestedOrdinary = false
     let settingsNavigation = SettingsNavigation()
     var shortcut: GlobalShortcut?
-    var inboxShortcut: GlobalShortcut?
+    var clipboardShortcut: GlobalShortcut?
+    lazy var clipboard = ClipboardController(host: self, history: ClipboardHistory())
+    var clipboardWindow: NSPanel?
     let inboxReceipt = InboxReceipt()
     var edges: EdgeController?
     var gestureMonitor: Any?
@@ -160,8 +162,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
                 model.inform("已清理上次中断的临时文件，请重新添加未保存的资料。", error: true, seconds: 9)
             } else if model.keyConflict {
                 model.inform("快捷键已被占用，仍可从菜单栏打开", error: true, action: .shortcut, seconds: 7)
-            } else if settingsNavigation.inboxKeyConflict {
-                model.inform("暂存快捷键已被占用，可从菜单栏粘贴到暂存区", error: true, action: .shortcut, seconds: 7)
+            } else if settingsNavigation.clipboardKeyConflict {
+                model.inform("剪贴板快捷键已被占用，可从菜单栏打开历史", error: true, action: .shortcut, seconds: 7)
             }
         } catch {
             showProblem(error)
@@ -259,6 +261,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         status?.button?.toolTip = statusHint
     }
     func showMain(_ surface: Surface, on screen: NSScreen?, activate: Bool = true) {
+        clipboard.dismiss()
         guard !suspended, let screen = screen ?? activeScreen ?? Self.pointerScreen else { return }
         switching = true
         defer { switching = false }
@@ -421,10 +424,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     func preferencesChanged(from old: Preferences) {
         guard let model else { return }
         let next = model.preferences
+        if old.clipboardShortcut.enabled != next.clipboardShortcut.enabled {
+            if next.clipboardShortcut.enabled && !suspended {
+                clipboard.history.start()
+            } else {
+                clipboard.reset()
+            }
+        }
         // A recorded key has already been registered and checked before saving.
         if !model.captureKey {
-            // Reset releases the inbox key before restoring the default toggle.
-            for action in [ShortcutAction.inbox, .toggle] {
+            // Release the clipboard key before restoring the default toggle.
+            for action in [ShortcutAction.clipboard, .toggle] {
                 guard old[keyPath: action.preference] != next[keyPath: action.preference] else { continue }
                 if action == settingsNavigation.recording { model.keyHint = nil }
                 restoreShortcut(action)
@@ -594,6 +604,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         return .terminateNow
     }
     func applicationWillTerminate(_ notification: Notification) {
+        clipboard.reset()
         model?.floatingPrompter?.close()
         model?.flush()
         model?.canvas?.stopPlugins()

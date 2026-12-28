@@ -1,0 +1,220 @@
+#if DEBUG || LAYER_QA
+import AppKit
+import Carbon.HIToolbox
+import LayerCore
+
+extension AppDelegate {
+    /// Exercise the same command as Carbon without installing a system binding
+    /// or touching the general pasteboard in the automated test process.
+    func inspectClipboardShortcut() async throws {
+        guard let model, interactiveTest, shortcut == nil, clipboardShortcut == nil else {
+            throw LayerError("剪贴板历史测试需要独立工作区")
+        }
+        func check(_ condition: Bool, _ detail: String) throws {
+            if !condition { throw LayerError("剪贴板历史 · " + detail) }
+        }
+        func settle() async {
+            while let task = model.importTask { await task.value }
+        }
+        guard let root = testRoot else { throw LayerError("缺少测试目录") }
+        try ClipboardHistory.inspect()
+        let paste = NSPasteboard.withUniqueName()
+        clipboard = ClipboardController(host: self, history: ClipboardHistory(board: paste))
+        let history = clipboard.history
+        defer {
+            clipboard.reset()
+            paste.releaseGlobally()
+            inboxReceipt.hide()
+        }
+        func press() { performShortcut(.clipboard) }
+        func key(_ code: UInt16, _ chars: String, _ flags: NSEvent.ModifierFlags = []) throws {
+            guard let window = clipboard.panel,
+                let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags,
+                    timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
+                    characters: chars, charactersIgnoringModifiers: chars, isARepeat: false, keyCode: code)
+            else { throw LayerError("未能向剪贴板小窗发送按键") }
+            window.sendEvent(event)
+        }
+        var legacy = Preferences()
+        legacy.width = 375
+        var oldKey = Shortcut.clipboardDefault
+        oldKey.enabled = true
+        oldKey.code = 8
+        oldKey.key = "C"
+        var object = try JSONSerialization.jsonObject(with: JSONEncoder().encode(legacy)) as! [String: Any]
+        object["storedInboxShortcut"] = try JSONSerialization.jsonObject(with: JSONEncoder().encode(oldKey))
+        model.defaults.set(try JSONSerialization.data(withJSONObject: object), forKey: Preferences.defaultsKey)
+        model.preferences = Preferences.load(model.defaults)
+        let toggle = model.preferences.shortcut
+        try check(model.preferences.width == 375 && !model.preferences.clipboardShortcut.enabled
+            && model.preferences.clipboardShortcut.combination == oldKey.combination, "旧偏好升级误启用或丢失设置")
+        try Exchange.copyString("开启之前的内容", to: paste)
+        press()
+        try check(!history.isRecording && clipboard.panel == nil, "未开启时记录了剪贴板")
+        clipboard.showOrAdvance()
+        try check(clipboard.panel != nil && !history.isRecording, "菜单入口自动开启了历史")
+        try await trayShot("clipboard-welcome", window: clipboard.panel, root: root)
+        clipboard.enable()
+        clipboard.dismiss()
+        history.capture()
+        try check(history.isRecording && history.entries.isEmpty, "开启时回溯了旧内容")
+        let prior = model.preferences.clipboardShortcut
+        beginShortcutRecording(.clipboard)
+        press()
+        cancelShortcutRecording()
+        suspended = true
+        press()
+        suspended = false
+        model.enteringSheet = true
+        press()
+        model.enteringSheet = false
+        try check(clipboard.panel == nil && !model.captureKey && model.importTask == nil, "关闭、录制、睡眠或模态期间读取了剪贴板")
+
+        var candidate = prior
+        candidate.code = 9
+        candidate.key = "V"
+        var attempts: [Shortcut] = []
+        beginShortcutRecording(.clipboard)
+        finishShortcutRecording(candidate) {
+            attempts.append($0)
+            return $0 == prior
+        }
+        try check(attempts == [candidate, prior] && !settingsNavigation.clipboardKeyConflict && model.keyHint != nil
+            && Preferences.load(model.defaults).clipboardShortcut == prior, "冲突后未恢复原键")
+        attempts.removeAll()
+        beginShortcutRecording(.clipboard)
+        finishShortcutRecording(toggle) { attempts.append($0); return true }
+        try check(attempts == [prior] && model.preferences.shortcut == toggle && !model.keyConflict, "覆盖了唤起键")
+        beginShortcutRecording(.clipboard)
+        finishShortcutRecording(candidate) { _ in false }
+        press()
+        try check(settingsNavigation.clipboardKeyConflict && !model.keyConflict && clipboard.panel == nil, "恢复失败误报或读取了剪贴板")
+        beginShortcutRecording(.clipboard)
+        finishShortcutRecording(candidate) { _ in true }
+        try check(!settingsNavigation.clipboardKeyConflict && Preferences.load(model.defaults).clipboardShortcut == candidate,
+            "新历史快捷键没有保存")
+        print("QA clipboard shortcut opt-in, isolation, collision, rollback and persistence passed")
+
+        let folder = try model.library.createFolder("正在写作")
+        let batch = try Intake(paths: model.paths).prepare([.text("写作中的选中项")])
+        let inserted = try model.library.insert(batch, into: folder)
+        model.open(folder, as: .tray)
+        model.selection = Set(inserted.added)
+        model.collapse(restoreFocus: false, immediately: true)
+        let before = model.state.list(Folder.inboxID).count
+        let contents = ["放映厅的灯光在开场前十分钟调暗", "https://developer.apple.com/swift/",
+                        "周五 14:30  ·  确认海报印刷样张", "主色  #394F6B    背景  #F3EBDD"]
+        for text in contents {
+            try Exchange.copyString(text, to: paste)
+            history.capture()
+        }
+        if let path = Bundle.main.url(forResource: "Ridge", withExtension: "png") {
+            paste.clearContents()
+            paste.setData(try Data(contentsOf: path), forType: .png)
+            history.capture()
+        }
+        let latest = "放映手册第 12 页需要补充观众入场路线"
+        try Exchange.copyString(latest, to: paste)
+        try await waitForTray(650)
+        try check(history.entries.first?.title == latest, "定时采集未运行")
+        let change = paste.changeCount
+        press()
+        try await trayShot("clipboard-history", window: clipboard.panel, root: root)
+        try check(clipboard.panel?.isVisible == true && history.entries.count >= 5 && !tray.isVisible && !board.isVisible && model.surface == .hidden
+            && model.importTask == nil && paste.changeCount == change, "快捷键误打开工作台、暂存或改写内容")
+        press()
+        try check(clipboard.selection == history.entries[1].id, "重复按键未切换")
+        try key(126, "\u{f700}")
+        try check(clipboard.selection == history.entries[0].id, "向上选择错误")
+        clipboard.query = "放映"
+        try check(clipboard.results.count == 2, "搜索结果不正确")
+        try key(125, "\u{f701}")
+        try key(36, "\r", .command)
+        print("QA clipboard sent selected history to inbox")
+        await settle()
+        try check(clipboard.panel == nil && model.state.list(Folder.inboxID).first?.body == contents[0]
+            && model.currentID == folder && model.history.lastOpenedID == folder && model.surface == .hidden
+            && paste.changeCount == change && paste.string(forType: .string) == latest, "暂存覆盖新复制内容或切换了工作夹")
+        try check(inboxReceipt.panel?.isKeyWindow == false && inboxReceipt.panel?.ignoresMouseEvents == true,
+                  "回执抢占输入")
+        press()
+        clipboard.query = "印刷"
+        try await waitForTray(120)
+        try key(36, "\r")
+        history.capture()
+        try check(clipboard.panel == nil && paste.string(forType: .string) == contents[2]
+            && history.entries.filter({ $0.title == contents[2] }).count == 1, "恢复复制失败或产生了回环")
+        press()
+        try key(19, "2", .command)
+        try check(clipboard.panel == nil && paste.string(forType: .string) == latest, "数字键没有取回第二项")
+        var numberKey = toggle
+        numberKey.key = "1"
+        numberKey.code = 18
+        numberKey.modifiers = UInt32(cmdKey)
+        model.preferences.shortcut = numberKey
+        press()
+        try await waitForTray(150)
+        performShortcut(.toggle)
+        try check(clipboard.panel == nil && model.surface == .hidden && !board.isVisible
+            && paste.string(forType: .string) == latest, "全局 ⌘1 在历史窗口中误唤起 Layer")
+        model.preferences.shortcut = toggle
+        press()
+        try key(53, "\u{1b}")
+        for _ in 0..<5 {
+            press()
+            try await waitForTray(90)
+            try key(53, "\u{1b}")
+        }
+        try check(clipboard.panel == nil && model.state.list(Folder.inboxID).count == before + 1,
+                  "退出小窗影响了资料库")
+        print("QA clipboard timer, standalone panel, cycling, search, arrow keys, inbox, restore, number and Esc passed")
+
+        showSettings(tab: 1)
+        try await trayShot("clipboard-settings", window: settings, root: root)
+        settings?.performClose(nil)
+        model.open(folder, as: .tray)
+        model.pinned = true
+        let selected = model.selection
+        for text in contents.suffix(3) {
+            try Exchange.copyString(text, to: paste)
+            press()
+            clipboard.saveToInbox()
+        }
+        try check(model.queuedBatches.count == 2, "未按顺序排队")
+        await settle()
+        try check(model.state.list(Folder.inboxID).count == before + 4 && model.currentID == folder
+            && model.surface == .tray && model.pinned && model.selection == selected, "多次暂存影响了置顶托盘")
+        model.open(folder, as: .board)
+        model.startEdit(.addNote)
+        model.edit(\.body, "未提交的草稿")
+        let draft = model.editor, position = model.position
+        press()
+        clipboard.saveToInbox()
+        await settle()
+        try check(model.position == position && model.page == .draft && model.editor == draft
+            && inboxReceipt.recent.last?.text == "暂存区 · 已收 0 项，重复 1 项", "重复存入影响草稿或未提示")
+        press()
+        let count = history.entries.count
+        try key(51, "\u{7f}", .command)
+        try check(history.entries.count == count - 1, "删除单条记录失败")
+        clipboard.clear()
+        history.capture()
+        try check(history.entries.isEmpty, "清空后旧记录重新进入列表")
+        try Exchange.copyString("锁屏之前", to: paste)
+        history.capture()
+        sleep()
+        try check(clipboard.panel == nil && !history.isRecording && history.entries.isEmpty, "锁屏未清空历史")
+        try Exchange.copyString("锁屏期间", to: paste)
+        wake()
+        history.capture()
+        try check(history.isRecording && history.entries.isEmpty, "唤醒时读取了锁屏期间的内容")
+        try Exchange.copyString("关闭之前", to: paste)
+        press()
+        model.preferences.clipboardShortcut.enabled = false
+        try check(!history.isRecording && history.entries.isEmpty && clipboard.panel == nil
+            && !Preferences.load(model.defaults).clipboardShortcut.enabled && model.preferences.shortcut == toggle,
+            "停用未清空或改变了 Layer 唤起键")
+        print("QA clipboard queue, pinned tray, draft, duplicate, deletion, clear, lock, wake and opt-out passed")
+    }
+}
+#endif
