@@ -27,7 +27,12 @@ final class ClipboardController: NSObject, ObservableObject, NSWindowDelegate {
     let history: ClipboardHistory
     @Published private(set) var panel: NSPanel?
     @Published var query = "" {
-        didSet { if query != oldValue { resetSelection() } }
+        didSet {
+            if query != oldValue {
+                matches = nil
+                resetSelection()
+            }
+        }
     }
     @Published private(set) var selection: UUID?
     @Published private(set) var problem: String?
@@ -36,6 +41,7 @@ final class ClipboardController: NSObject, ObservableObject, NSWindowDelegate {
     private var target: ClipboardPasteTarget?
     private var pendingPaste: Task<Void, Never>?
     private let pasteEvents: ClipboardPasteEvents
+    private var matches: (revision: UInt, indices: [Int])?
 
     init(host: AppDelegate, history: ClipboardHistory, testEvents: ClipboardPasteEvents? = nil) {
         self.host = host
@@ -45,7 +51,15 @@ final class ClipboardController: NSObject, ObservableObject, NSWindowDelegate {
 
     var results: [ClipboardEntry] {
         let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        return term.isEmpty ? history.entries : history.entries.filter { $0.matches(term) }
+        let entries = history.entries
+        guard !term.isEmpty else { return entries }
+        // Repeated navigation shouldn't rescan long text or retain old snapshots.
+        if let matches, matches.revision == history.revision {
+            return matches.indices.map { entries[$0] }
+        }
+        let indices = entries.indices.filter { entries[$0].matches(term) }
+        matches = (history.revision, indices)
+        return indices.map { entries[$0] }
     }
 
     func selected(in list: [ClipboardEntry]) -> ClipboardEntry? {

@@ -34,7 +34,10 @@ struct ClipboardEntry: Identifiable {
 /// Session-only. Opening the panel may synchronously pick up a copy before the next timer tick.
 @MainActor
 final class ClipboardHistory: ObservableObject {
-    @Published private(set) var entries: [ClipboardEntry] = []
+    @Published private(set) var entries: [ClipboardEntry] = [] {
+        didSet { revision &+= 1 }
+    }
+    private(set) var revision: UInt = 0
     @Published private(set) var isRecording = false
     @Published private(set) var issue: String?
 
