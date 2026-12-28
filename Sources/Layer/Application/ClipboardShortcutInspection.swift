@@ -330,6 +330,10 @@ extension AppDelegate {
         try check(!history.isRecording && history.entries.count == 2 && clipboard.panel == nil
             && !Preferences.load(model.defaults).clipboardShortcut.enabled && model.preferences.shortcut == toggle,
             "停用后历史丢失或改变了 Layer 唤起键")
+        clipboard.showOrAdvance()
+        try key(51, "\u{7f}", .command)
+        try check(history.entries.count == 2 && history.entries.first?.id == pinned, "暂停页误删不可见的记录")
+        clipboard.dismiss()
         try Exchange.copyString("关闭期间", to: paste)
         model.preferences.clipboardShortcut.enabled = true
         history.capture()

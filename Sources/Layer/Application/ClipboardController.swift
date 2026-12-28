@@ -291,7 +291,7 @@ final class ClipboardController: NSObject, ObservableObject, NSWindowDelegate {
             if confirmingClear { confirmingClear = false } else { dismiss() }
             return true
         }
-        if confirmingClear { return false }
+        guard history.isRecording, !confirmingClear else { return false }
         if showingPasteHelp {
             if flags.isEmpty && (event.keyCode == 36 || event.keyCode == 76) {
                 if !event.isARepeat { dismiss() }
