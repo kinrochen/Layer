@@ -338,7 +338,7 @@ struct SettingsPanel: View {
             caption("开启后在本机内存保留最近 50 条复制记录，锁屏、退出或关闭时清空。")
         }
         if action == .clipboard, binding.enabled {
-            caption("再按一次快捷键选下一条，也可用 ↑↓ 选择。回车粘贴，⌘↵ 暂存，⌘P 置顶。")
+            caption("再按快捷键或用 ↑↓ 选择预览。单击记录或按回车粘贴，⌘↵ 暂存，⌘P 置顶。")
             if let host = model.host {
                 ClipboardPermissionHint(history: host.clipboard.history, controller: host.clipboard, presentation: navigation.presentation)
             }

@@ -44,15 +44,17 @@ extension AppDelegate {
         func activatePartner(_ app: NSRunningApplication, window: Int) async throws {
             // The disposable partners yield activation to this test process.
             // macOS may otherwise ignore a background request to switch peers.
-            if !app.isActive && !NSApp.isActive {
+            if !app.isActive && !NSApp.isActive,
+               let front = NSWorkspace.shared.frontmostApplication,
+               front == partner || front.bundleIdentifier == "cn.chenstudio.Layer.secondpartner.\(token)" {
                 NSApp.activate()
                 try await wait("测试应用未收到焦点") { NSApp.isActive }
             }
             if !app.isActive { try check(app.activate(options: []), "无法激活目标应用") }
+            if env["LAYER_QA_CLIPBOARD_ONLY"] != "1" { try await waitForTray(250) }
             try await wait("目标窗口未收到焦点或被遮挡") {
                 app.isActive && !NSApp.isActive && NSWorkspace.shared.frontmostApplication == app && hit() == window
             }
-            try await waitForTray(250)
         }
         func switchAway() async throws {
             try await wait("切出前空间未在前台") {
@@ -81,6 +83,47 @@ extension AppDelegate {
             }
             let previous = model.surface
             model.preferences.clipboardShortcut.enabled = true
+            if env["LAYER_QA_CLIPBOARD_ONLY"] == "1" {
+                // Click the second row of the actual panel while the first is selected.
+                // Mouse events stay local to this disposable app, like the Return test.
+                func clickSecondRow(x: CGFloat) async throws {
+                    let expectedEvents = events.count + 2
+                    performShortcut(.clipboard)
+                    try await wait("鼠标测试小窗未显示") { self.clipboard.panel?.isKeyWindow == true }
+                    try await waitForTray(90)
+                    guard let window = clipboard.panel, clipboard.results.count >= 2,
+                          clipboard.selected(in: clipboard.results)?.id == clipboard.results.first?.id
+                    else { throw LayerError("鼠标测试没有默认选中首项") }
+                    let point = CGPoint(x: x, y: window.contentLayoutRect.height - 172)
+                    for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                        guard let mouse = NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
+                            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                            context: nil, eventNumber: 1, clickCount: 1, pressure: 1)
+                        else { throw LayerError("无法生成历史记录单击") }
+                        NSApp.postEvent(mouse, atStart: false)
+                    }
+                    try await wait("单击未关闭小窗或没有生成粘贴指令") { events.count >= expectedEvents }
+                    try check(clipboard.panel == nil && events.count == expectedEvents && requests == 0 && opened.isEmpty
+                              && events.suffix(2).map { $0.0.type } == [.keyDown, .keyUp]
+                              && events.suffix(2).allSatisfy { $0.1 == pid && $0.0.flags == .maskCommand
+                                  && $0.0.getIntegerValueField(.keyboardEventKeycode) == 9 },
+                              "单击重复粘贴、请求授权或发往错误应用")
+                }
+                guard let url = Bundle.main.url(forResource: "Ridge", withExtension: "png")
+                else { throw LayerError("未找到图片样本") }
+                let bytes = try Data(contentsOf: url)
+                paste.clearContents()
+                try check(paste.setData(bytes, forType: .png), "未能准备图片")
+                clipboard.history.capture()
+                try Exchange.copyString("单击文字样本", to: paste)
+                try await clickSecondRow(x: 42)
+                try check(paste.data(forType: .png) == bytes, "单击缩略图粘贴了其他内容")
+                try await clickSecondRow(x: 175)
+                try check(paste.string(forType: .string) == "单击文字样本", "单击正文粘贴了其他内容")
+                print("QA clipboard single click on unselected image and text rows passed")
+                events.removeAll()
+                clipboard.clear()
+            }
             try Exchange.copyString("后台暂存，继续写作", to: paste)
             let change = paste.changeCount
             func focusState(_ when: String) {
@@ -111,7 +154,9 @@ extension AppDelegate {
             // Use real focus changes and a private pasteboard, intercepting before posting to macOS.
             func enter() async throws {
                 performShortcut(.clipboard)
-                try await wait("粘贴小窗未打开") { self.clipboard.panel?.isKeyWindow == true }
+                try await wait("粘贴小窗未准备好") {
+                    self.clipboard.panel?.isKeyWindow == true && self.clipboard.panel?.firstResponder is NSTextView
+                }
                 guard let window = clipboard.panel, let key = NSEvent.keyEvent(
                     with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
                     windowNumber: window.windowNumber, context: nil, characters: "\r", charactersIgnoringModifiers: "\r",
@@ -123,6 +168,7 @@ extension AppDelegate {
             }
             func checkPaste(to target: NSRunningApplication, expectedRequests: Int) async throws {
                 let before = events.count
+                try check(target.isActive, "打开剪贴板前目标已失去焦点")
                 try await enter()
                 try await wait("回车未生成定向粘贴") { events.count >= before + 2 }
                 let pair = events.dropFirst(before)
@@ -144,6 +190,7 @@ extension AppDelegate {
             try check(events.count == 2 && paste.string(forType: .string) == "后台暂存，继续写作"
                 && requests == 0 && opened.isEmpty, "无权限时未保留复制结果或主动请求了权限")
             if let testRoot { try await trayShot("clipboard-permission", window: clipboard.panel, root: testRoot) }
+            focusState("permission guide")
             try check(clipboard.panel?.isKeyWindow == true && clipboard.showingPasteHelp, "权限提示未保持可交互")
             try await escape()
             try check(clipboard.panel == nil && requests == 0 && opened.isEmpty, "手动粘贴仍申请了权限")

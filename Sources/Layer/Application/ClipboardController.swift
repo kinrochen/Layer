@@ -193,12 +193,6 @@ final class ClipboardController: NSObject, ObservableObject, NSWindowDelegate {
         resetSelection()
     }
 
-    func select(_ entry: ClipboardEntry) {
-        guard let item = choice(entry) else { return }
-        selection = item.id
-        problem = nil
-    }
-
     func togglePin(_ entry: ClipboardEntry? = nil) {
         guard let item = choice(entry) else { return }
         selection = item.id

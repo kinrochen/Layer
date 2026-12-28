@@ -165,7 +165,7 @@ struct ClipboardHistoryView: View {
     private func row(_ item: ClipboardEntry, index: Int, selected: Bool) -> some View {
         HStack(spacing: 4) {
             Button {
-                controller.select(item)
+                controller.restoreSelection(item, paste: true)
             } label: {
                 HStack(spacing: 11) {
                     if let image = item.thumbnail {
@@ -190,8 +190,10 @@ struct ClipboardHistoryView: View {
                         Text("⌘\(index + 1)").monospacedDigit().layerText(12, .medium, Ink.secondary)
                     }
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .contentShape(Rectangle())
-            }.buttonStyle(.plain).help(item.thumbnail == nil ? "选择这条记录" : "选择并预览图片")
+            }.buttonStyle(.plain).help("单击粘贴到原应用")
+                .accessibilityHint("粘贴这条记录到原应用")
             ToolButton(item.isPinned ? "pin.fill" : "pin", item.isPinned ? "取消置顶  ⌘P" : "置顶  ⌘P", side: 26, point: 14) {
                 controller.togglePin(item)
             }

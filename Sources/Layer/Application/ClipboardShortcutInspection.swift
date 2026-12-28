@@ -237,8 +237,8 @@ extension AppDelegate {
         press()
         guard let image = history.entries.first(where: { $0.title == file.lastPathComponent }), image.thumbnail != nil
         else { throw LayerError("历史记录没有显示 JPEG 预览") }
-        clipboard.select(image)
-        try check(clipboard.selected(in: clipboard.results)?.id == image.id, "点击图片未选中")
+        try key(125, "\u{f701}")
+        try check(clipboard.selected(in: clipboard.results)?.id == image.id, "方向键未选中图片供预览")
         try key(35, "p", .command)
         try check(history.entries.first?.id == image.id && history.entries[0].isPinned
                   && clipboard.selection == image.id, "快捷键未置顶图片")
@@ -298,7 +298,8 @@ extension AppDelegate {
         try key(51, "\u{7f}", .command)
         try check(history.entries.count == count - 1, "删除单条记录失败")
         if let last = history.entries.last {
-            clipboard.select(last)
+            try key(126, "\u{f700}")
+            try check(clipboard.selection == last.id, "向上选择未循环至末项")
             history.remove(last.id)
             let unchanged = paste.changeCount
             try key(36, "\r")
