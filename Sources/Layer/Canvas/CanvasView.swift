@@ -11,11 +11,17 @@ final class CanvasView: NSView {
     private var allIDs = Set<UUID>()
     private var stacks = BoardStacks([])
     private var positions: [UUID: Placement] = [:]
-    private var previews: [String: NSImage] = [:]
-    private var loading = Set<String>()
+    private struct PhotoRequest: Hashable {
+        let file: ImageFile
+        let size: Thumbnails.Size
+    }
+    // Hold completed decodes until the next paint, not for the entire time
+    // the card is visible. The rendered bitmap already contains the photo.
+    private var previews: [PhotoRequest: NSImage] = [:]
+    private var loading: [PhotoRequest: Set<UUID>] = [:]
     private var readingFiles = Set<UUID>()
     private var failed = Set<String>()
-    private var tiles: [UUID: NSImage] = [:]
+    private var tiles: [UUID: RenderedTile] = [:]
     // Share finished artwork across short trips to another folder or the tray.
     // An evicted bitmap is always recoverable. Active on-screen tiles stay pinned.
     private final class RenderedTile {
@@ -34,7 +40,7 @@ final class CanvasView: NSView {
     }
     private let recent = NSCache<NSUUID, RenderedTile>()
     private var previewEpoch = 0
-    private var trimCache = false
+    private var refinements = 0
     private var lastRevision = -1
     private var displayedFolder: UUID?
     private var lastScale = 1.0
@@ -58,7 +64,6 @@ final class CanvasView: NSView {
     private(set) var artworkHits = 0
     func hasArtwork(_ id: UUID) -> Bool { recent.object(forKey: id as NSUUID) != nil }
     #endif
-    private var density: Double { (window?.backingScaleFactor ?? 2) * max(1, view.zoom) }
     private enum Gesture {
         case move(origin: CGPoint, starting: [UUID: Placement], selected: Set<UUID>, single: UUID)
         case resize(origin: CGPoint, card: Card, corner: Int, before: Placement)
@@ -184,10 +189,8 @@ final class CanvasView: NSView {
             }
             allIDs = Set(all.map(\.id))
             let updated = model.spread.sorted { ($0.placement?.z ?? -1) < ($1.placement?.z ?? -1) }
-            let ids = Set(all.map(\.id)), hashes = Set(all.compactMap { $0.image?.hash })
-            if !cardElements.isEmpty { cardElements = cardElements.filter { ids.contains($0.key) } }
-            tiles = tiles.filter { ids.contains($0.key) }
-            previews = previews.filter { hashes.contains($0.key) }
+            if !cardElements.isEmpty { cardElements = cardElements.filter { allIDs.contains($0.key) } }
+            tiles = tiles.filter { allIDs.contains($0.key) }
             let oldByID = Dictionary(uniqueKeysWithValues: order.map { ($0.id, $0) })
             for c in all where tiles[c.id] != nil {
                 if oldStacks.members(c.id) != stacks.members(c.id) || oldByID[c.id] == nil { tiles[c.id] = nil }
@@ -275,7 +278,7 @@ final class CanvasView: NSView {
     }
     /// Cropped from our own rendered tile. This never captures the desktop.
     func departureTile(_ id: UUID) -> CGImage? {
-        guard let image = tiles[id], let bitmap = (image.representations.first as? NSBitmapImageRep)?.cgImage,
+        guard let image = tiles[id]?.image, let bitmap = (image.representations.first as? NSBitmapImageRep)?.cgImage,
             let size = positions[id]?.rect.size
         else { return nil }
         let dx = CGFloat(bitmap.width) / image.size.width, dy = CGFloat(bitmap.height) / image.size.height
@@ -287,26 +290,30 @@ final class CanvasView: NSView {
         positions = Dictionary(
             uniqueKeysWithValues: (model?.items ?? order).compactMap { c in c.placement.map { (c.id, $0) } })
     }
-    private func loadPhoto(_ file: ImageFile) {
-        guard let model, !loading.contains(file.hash), !failed.contains(file.hash) else { return }
-        if let cache = Thumbnails.shared.cached(file) {
-            previews[file.hash] = cache
-            return
-        }
-        loading.insert(file.hash)
+    private func photo(_ file: ImageFile, for id: UUID, size: Thumbnails.Size) -> NSImage? {
+        let request = PhotoRequest(file: file, size: size)
+        if let image = previews[request] ?? Thumbnails.shared.cached(file, atLeast: size) { return image }
+        guard let model, !failed.contains(file.hash) else { return nil }
+        guard loading[request, default: []].insert(id).inserted, loading[request]?.count == 1 else { return nil }
         let paths = model.paths, epoch = previewEpoch
         Task { [weak self] in
-            let image = await Thumbnails.shared.load(file, in: paths)
+            let image = await Thumbnails.shared.load(file, in: paths, size: size)
             guard let self, epoch == self.previewEpoch else { return }
-            self.loading.remove(file.hash)
-            guard self.model?.paths == paths, self.model?.surface == .board else {
-                return
-            }
-            self.previews[file.hash] = image
+            guard let ids = self.loading.removeValue(forKey: request),
+                self.model?.paths == paths, self.model?.surface == .board else { return }
+            self.previews[request] = image
             if image == nil { self.failed.insert(file.hash) }
-            for c in self.order where c.image?.hash == file.hash { self.tiles[c.id] = nil }
+            // A resize or a fast zoom can finish the new tier first. Only
+            // invalidate the placeholder that actually requested this tier.
+            for id in ids {
+                guard let tile = self.tiles[id], tile.card.image == file,
+                    Thumbnails.Size.covering(max(tile.size.width, tile.size.height) * tile.density) == size
+                else { continue }
+                self.tiles[id] = nil
+            }
             self.needsDisplay = true
         }
+        return nil
     }
     private func loadDocument(_ c: Card) {
         guard c.kind == .file, !readingFiles.contains(c.id), c.original?.bookmark != nil else { return }
@@ -323,11 +330,22 @@ final class CanvasView: NSView {
             self.needsDisplay = true
         }
     }
-    private func tile(_ c: Card, size: CGSize) -> NSImage {
-        if let existing = tiles[c.id] { return existing }
+    private func tile(_ c: Card, size: CGSize, scale: Double) -> NSImage {
+        let existing = tiles[c.id]
+        if let existing {
+            // A 1x overview tile covers every displayed pixel up to 50% on
+            // Retina. Upgrade in small batches as the user zooms back in.
+            guard existing.density == 1, scale > 1 else { return existing.image }
+            guard refinements < 3 else {
+                if refinements == 3 {
+                    DispatchQueue.main.async { [weak self] in self?.needsDisplay = true }
+                    refinements += 1
+                }
+                return existing.image
+            }
+        }
         let key = c.id as NSUUID
         let members = stacks.members(c.id).count
-        let scale = min(2.5, density)
         let lost = unavailable.contains(c.id) || failed.contains(c.image?.hash ?? "")
         if !lost, let prior = recent.object(forKey: key), prior.size == size, prior.members == members,
             prior.density >= scale, prior.card == c
@@ -335,25 +353,24 @@ final class CanvasView: NSView {
             #if DEBUG || LAYER_QA
             artworkHits += 1
             #endif
-            tiles[c.id] = prior.image
-            trimCache = true
+            tiles[c.id] = prior
             return prior.image
         }
-        if let file = c.image, previews[file.hash] == nil { loadPhoto(file) }
+        let photo = c.image.flatMap { self.photo($0, for: c.id, size: .covering(max(size.width, size.height) * scale)) }
         let document = c.kind == .file && !lost ? FilePreviews.shared.cached(c) : nil
         if c.kind == .file && document == nil && !lost { loadDocument(c) }
-        let photo = c.image.flatMap { previews[$0.hash] }
+        if let existing, !lost, (c.image != nil && photo == nil || readingFiles.contains(c.id)) { return existing.image }
+        if existing != nil { refinements += 1 }
         let value = CardPainter.render(
             c, size: size, photo: photo, lost: lost, scale: lastScale, density: scale, file: document, stack: members)
+        let tile = RenderedTile(c, size: size, members: members, density: scale, image: value)
         if !lost, c.image == nil || photo != nil,
             c.kind != .file || document?.image != nil || document?.text != nil,
             let rep = value.representations.first as? NSBitmapImageRep
         {
-            let tile = RenderedTile(c, size: size, members: members, density: scale, image: value)
             recent.setObject(tile, forKey: key, cost: rep.bytesPerRow * rep.pixelsHigh)
         }
-        tiles[c.id] = value
-        trimCache = true
+        tiles[c.id] = tile
         return value
     }
     override func updateLayer() {
@@ -364,10 +381,12 @@ final class CanvasView: NSView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
-        scene.begin(host: layer, bounds: bounds, camera: view, scale: Double(window?.backingScaleFactor ?? 2))
+        let backing = Double(window?.backingScaleFactor ?? 2)
+        let scale = backing * view.zoom <= 1 ? 1 : min(2.5, backing * max(1, view.zoom))
+        refinements = 0
+        scene.begin(host: layer, bounds: bounds, camera: view, scale: backing)
         var actions: (CGRect, CGRect?)?
         var visible = Set<UUID>()
-        var files = Set<String>()
         let outer = bounds.insetBy(dx: -32, dy: -32)
         for (z, card) in order.enumerated() {
             guard let p = positions[card.id], card.id != ghostID else { continue }
@@ -377,8 +396,7 @@ final class CanvasView: NSView {
                 scene.miniature(rect, warm: card.kind.isText)
             } else {
                 visible.insert(card.id)
-                if let file = card.image { files.insert(file.hash) }
-                let image = tile(card, size: p.rect.size)
+                let image = tile(card, size: p.rect.size, scale: scale)
                 let lifted = dragged && selected.contains(card.id) && marquee == nil && !Motion.reduced
                 scene.paint(card.id, image, frame: p.rect, z: z, elevated: lifted)
             }
@@ -416,17 +434,9 @@ final class CanvasView: NSView {
         } else {
             actionView?.isHidden = true
         }
-        if trimCache {
-            // Keep the nearby tiles while pinching back and forth. Evict offscreen
-            // surfaces by actual byte cost, never by a fixed number of images.
-            let cost = tiles.values.reduce(0) { sum, image in
-                guard let rep = image.representations.first as? NSBitmapImageRep else { return sum }
-                return sum + rep.bytesPerRow * rep.pixelsHigh
-            }
-            if cost > 64 * 1024 * 1024 || tiles.count > 120 { tiles = tiles.filter { visible.contains($0.key) } }
-            trimCache = false
-        }
-        if previews.count > max(8, files.count + 4) { previews = previews.filter { files.contains($0.key) } }
+        // The byte-limited recent cache already handles trips back to nearby cards.
+        if tiles.count > visible.count { tiles = tiles.filter { visible.contains($0.key) } }
+        previews.removeAll(keepingCapacity: true)
     }
     override func draw(_ dirtyRect: NSRect) {
         // Off-screen printing goes through draw(_:) even for a layer-backed NSView.

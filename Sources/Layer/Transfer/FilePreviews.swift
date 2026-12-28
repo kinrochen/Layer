@@ -35,20 +35,23 @@ struct FilePreview: @unchecked Sendable {
         return nil
     }
 
-    nonisolated static func make(_ original: Original) async -> FilePreview {
+    nonisolated static func make(_ original: Original, compact: Bool) async -> FilePreview {
         guard !Task.isCancelled, let lease = References.resolve(original) else { return FilePreview() }
         defer { withExtendedLifetime(lease) {} }
         let url = lease.url
         let kind = DocumentKind(url.lastPathComponent)
+        // Tray file badges are about 43 × 56 points. Decode enough for a
+        // Retina crop without retaining a board-sized image in every row.
+        let edge = compact ? 256 : 1250
         if kind == .pdf {
-            if let output = try? PDFRaster.render(lease, pageNumber: 1, maxEdge: 860) {
+            if let output = try? PDFRaster.render(lease, pageNumber: 1, maxEdge: Double(min(edge, 860))) {
                 return FilePreview(image: output.picture, caption: "\(output.count) 页")
             }
             return FilePreview()
         }
         if WebPageExcerpt.supports(url.lastPathComponent) {
             guard let page = try? WebPageExcerpt(url: url), !Task.isCancelled else { return FilePreview() }
-            let picture = inlineCover(page.inlineImage, size: 790)
+            let picture = inlineCover(page.inlineImage, size: min(edge, 790))
             return FilePreview(
                 image: picture, text: page.summary, heading: page.title.isEmpty ? nil : page.title,
                 subtitle: page.subtitle.isEmpty ? nil : page.subtitle)
@@ -56,7 +59,7 @@ struct FilePreview: @unchecked Sendable {
         if kind.readable, let value = try? DocumentText(url: url, limit: 4096) {
             return FilePreview(text: String(value.contents.prefix(700)))
         }
-        if kind == .photo, let image = Media.thumbnail(url, maxPixels: 1250) {
+        if kind == .photo, let image = Media.thumbnail(url, maxPixels: edge) {
             let pixels = original.pixels ?? Media.pixelSize(url)
             return FilePreview(image: image, caption: pixels.map { "\($0.width) × \($0.height)" } ?? "")
         }
@@ -71,7 +74,8 @@ struct FilePreview: @unchecked Sendable {
             if kind == .video {
                 let generator = AVAssetImageGenerator(asset: asset)
                 generator.appliesPreferredTrackTransform = true
-                generator.maximumSize = CGSize(width: 880, height: 880)
+                let size = min(edge, 880)
+                generator.maximumSize = CGSize(width: size, height: size)
                 let t = duration.isFinite && duration > 0 ? min(1, duration * 0.10) : 0
                 if let frame = try? await generator.image(at: CMTime(seconds: t, preferredTimescale: 600)) {
                     return FilePreview(image: frame.image, caption: time)
@@ -84,7 +88,7 @@ struct FilePreview: @unchecked Sendable {
                 ).first,
                     let data = try? await artwork.load(.dataValue),
                     let src = CGImageSourceCreateWithData(data as CFData, nil),
-                    let cover = Media.thumbnail(src, maxPixels: 720)
+                    let cover = Media.thumbnail(src, maxPixels: min(edge, 720))
                 {
                     return FilePreview(image: cover, caption: time)
                 }
@@ -92,8 +96,9 @@ struct FilePreview: @unchecked Sendable {
             }
         }
         guard !Task.isCancelled else { return FilePreview() }
+        let size = min(edge / 2, 424)
         let request = QLThumbnailGenerator.Request(
-            fileAt: url, size: .init(width: 424, height: 424), scale: 2, representationTypes: .thumbnail)
+            fileAt: url, size: .init(width: size, height: size), scale: 2, representationTypes: .thumbnail)
         let generator = QLThumbnailGenerator.shared
         let image = try? await generator.generateBestRepresentation(for: request)
         guard let image, image.type != .icon else { return FilePreview() }
@@ -101,17 +106,18 @@ struct FilePreview: @unchecked Sendable {
     }
 }
 
-/// Avoid opening a hundred PDF or media readers when zooming out on a large board.
-private actor PreviewQueue {
-    static let shared = PreviewQueue()
+/// Bound concurrent decoders. A slow Quick Look request must not block local images.
+actor PreviewQueue {
+    static let files = PreviewQueue()
+    static let photos = PreviewQueue()
     private var available = 3
     private var waiting: [CheckedContinuation<Void, Never>] = []
-    func render(_ original: Original) async -> FilePreview {
+    func perform<T: Sendable>(_ work: @Sendable () async -> T) async -> T {
         if available > 0 { available -= 1 } else { await withCheckedContinuation { waiting.append($0) } }
         defer {
             if waiting.isEmpty { available += 1 } else { waiting.removeFirst().resume() }
         }
-        return await FilePreview.make(original)
+        return await work()
     }
 }
 
@@ -119,9 +125,13 @@ private actor PreviewQueue {
 final class FilePreviews: ObservableObject {
     static let shared = FilePreviews()
     @Published private(set) var generation = 0
-    private var saved: [UUID: (Original, FilePreview)] = [:]
-    private var loading: [UUID: (Original, Task<FilePreview, Never>)] = [:]
-    private var keys: [UUID] = []
+    private struct Key: Hashable {
+        let id: UUID
+        let compact: Bool
+    }
+    private var saved: [Key: (Original, FilePreview)] = [:]
+    private var loading: [Key: (Original, Task<FilePreview, Never>)] = [:]
+    private var keys: [Key] = []
     private var cost = 0
 
     func clear() {
@@ -133,31 +143,34 @@ final class FilePreviews: ObservableObject {
         generation &+= 1
     }
 
-    func cached(_ card: Card) -> FilePreview? {
-        guard let (source, result) = saved[card.id], source == card.original else { return nil }
+    func cached(_ card: Card, compact: Bool = false) -> FilePreview? {
+        guard let (source, result) = saved[Key(id: card.id, compact: compact)], source == card.original else { return nil }
         return result
     }
 
-    func load(_ card: Card) async -> FilePreview? {
-        if let result = cached(card) { return result }
+    func load(_ card: Card, compact: Bool = false) async -> FilePreview? {
+        if let result = cached(card, compact: compact) { return result }
         guard let source = card.original, source.bookmark != nil, card.kind == .file else { return nil }
+        let key = Key(id: card.id, compact: compact)
         let task: Task<FilePreview, Never>
-        if let pending = loading[card.id], pending.0 == source {
+        if let pending = loading[key], pending.0 == source {
             task = pending.1
         } else {
-            loading[card.id]?.1.cancel()
-            task = Task.detached(priority: .userInitiated) { await PreviewQueue.shared.render(source) }
-            loading[card.id] = (source, task)
+            loading[key]?.1.cancel()
+            task = Task.detached(priority: .userInitiated) {
+                await PreviewQueue.files.perform { await FilePreview.make(source, compact: compact) }
+            }
+            loading[key] = (source, task)
         }
         let result = await task.value
         guard !task.isCancelled else { return nil }
-        if loading[card.id]?.1 == task {
-            loading[card.id] = nil
-            cost -= saved[card.id]?.1.byteCount ?? 0
-            saved[card.id] = (source, result)
+        if loading[key]?.1 == task {
+            loading[key] = nil
+            cost -= saved[key]?.1.byteCount ?? 0
+            saved[key] = (source, result)
             cost += result.byteCount
-            keys.removeAll { $0 == card.id }
-            keys.append(card.id)
+            keys.removeAll { $0 == key }
+            keys.append(key)
             while keys.count > 70 || cost > 38 * 1024 * 1024 && keys.count > 1 {
                 cost -= saved.removeValue(forKey: keys.removeFirst())?.1.byteCount ?? 0
             }
@@ -177,6 +190,7 @@ struct FileThumbnail: View {
         let original: Original?
         let generation: Int
         let missing: Bool
+        let compact: Bool
     }
     var body: some View {
         GeometryReader { geo in
@@ -209,12 +223,13 @@ struct FileThumbnail: View {
             }.frame(width: geo.size.width, height: geo.size.height).clipped()
         }
         .accessibilityHidden(true)
-        .task(id: Revision(id: card.id, original: card.original, generation: cache.generation, missing: missing)) {
+        .task(id: Revision(id: card.id, original: card.original, generation: cache.generation, missing: missing, compact: compact)) {
             preview = nil
             guard !missing else { return }
-            let result = await cache.load(card)
+            let result = await cache.load(card, compact: compact)
             guard !Task.isCancelled else { return }
             preview = result
         }
+        .onDisappear { preview = nil }
     }
 }

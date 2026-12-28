@@ -556,8 +556,12 @@ final class Workspace: ObservableObject {
         boardSize = host?.expectedBoardSize ?? boardSize
         do {
             let initial = pluginFrames.isEmpty && items.allSatisfy { $0.placement == nil }
-            try library.ensureLayout(currentID, in: boardSize)
-            items = state.onBoard(currentID)
+            // All callers have already populated items. Avoid sorting the library
+            // and rebuilding the same stacks twice on every return to the board.
+            if items.contains(where: { $0.placement == nil }) {
+                try library.ensureLayout(currentID, in: boardSize)
+                items = state.onBoard(currentID)
+            }
             let rects = boardPositions
             let bounds = CGRect(origin: .zero, size: boardSize)
             if initial && !rects.isEmpty {

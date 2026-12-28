@@ -208,6 +208,13 @@ enum Exchange {
 
 @MainActor
 final class Thumbnails: ObservableObject {
+    enum Size: Int, CaseIterable, Sendable {
+        case icon = 192, small = 384, medium = 768, regular = 1100
+
+        static func covering(_ pixels: CGFloat) -> Size {
+            allCases.first { CGFloat($0.rawValue) >= pixels } ?? .regular
+        }
+    }
     static let shared = Thumbnails()
     @Published private(set) var generation = 0
     private let images = NSCache<NSString, NSImage>()
@@ -223,33 +230,49 @@ final class Thumbnails: ObservableObject {
         images.removeAllObjects()
         generation &+= 1
     }
-    func cached(_ file: ImageFile) -> NSImage? { images.object(forKey: file.hash as NSString) }
-    func load(_ file: ImageFile, in paths: LibraryPaths) async -> NSImage? {
-        if let cached = cached(file) { return cached }
-        let key = file.hash
+    // Transitions and drag images can use any warm size. Display requests
+    // use exact tiers so a tiny folder icon never replaces a board image.
+    func cached(_ file: ImageFile, atLeast minimum: Size = .icon) -> NSImage? {
+        for size in Size.allCases.reversed() where size.rawValue >= minimum.rawValue {
+            if let image = cached(file, size: size) { return image }
+        }
+        return nil
+    }
+    func cached(_ file: ImageFile, size: Size) -> NSImage? {
+        images.object(forKey: "\(file.hash):\(size.rawValue)" as NSString)
+    }
+    func load(_ file: ImageFile, in paths: LibraryPaths, size: Size = .regular) async -> NSImage? {
+        guard !Task.isCancelled else { return nil }
+        if let cached = cached(file, size: size) { return cached }
+        let key = "\(file.hash):\(size.rawValue)"
         let task: Task<CGImage?, Never>
         if let existing = tasks[key] {
             task = existing
         } else {
             task = Task.detached(priority: .userInitiated) {
-                guard !Task.isCancelled else { return nil }
-                let preview = paths.thumbnail(file)
-                if FileManager.default.fileExists(atPath: preview.path), let image = Media.thumbnail(preview) {
-                    return image
+                await PreviewQueue.photos.perform {
+                    autoreleasepool {
+                        guard !Task.isCancelled else { return nil }
+                        let preview = paths.thumbnail(file)
+                        if FileManager.default.fileExists(atPath: preview.path),
+                           let image = Media.thumbnail(preview, maxPixels: size.rawValue) { return image }
+                        guard let image = Media.thumbnail(paths.url(file), maxPixels: size.rawValue) else { return nil }
+                        // Only the original 1100-pixel tier belongs at the shared disk URL.
+                        if size == .regular, !Task.isCancelled, let data = try? Media.png(image),
+                           FileManager.default.fileExists(atPath: paths.url(file).path)
+                        {
+                            try? data.write(to: preview, options: .atomic)
+                        }
+                        return image
+                    }
                 }
-                guard let image = Media.thumbnail(paths.url(file)) else { return nil }
-                if !Task.isCancelled, let data = try? Media.png(image),
-                    FileManager.default.fileExists(atPath: paths.url(file).path)
-                {
-                    try? data.write(to: preview, options: .atomic)
-                }
-                return image
             }
             tasks[key] = task
         }
         let result = await task.value
         if tasks[key] == task { tasks[key] = nil }
         guard let cg = result, !task.isCancelled else { return nil }
+        if let cached = cached(file, size: size) { return cached }
         let image = NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
         images.setObject(image, forKey: key as NSString, cost: cg.bytesPerRow * cg.height)
         return image
@@ -258,18 +281,37 @@ final class Thumbnails: ObservableObject {
 
 struct Photo: View {
     @ObservedObject private var cache = Thumbnails.shared
+    @Environment(\.displayScale) private var displayScale
     let file: ImageFile
     let paths: LibraryPaths
     var fit = false
     var fullSize = false
-    @State private var image: NSImage?
+    @State private var displayed: (request: Request, image: NSImage)?
     @State private var failed = false
+    private struct Request: Equatable {
+        let hash: String
+        let generation: Int
+        let size: Thumbnails.Size
+    }
+
+    private func tier(in bounds: CGSize) -> Thumbnails.Size {
+        let width = CGFloat(max(1, file.pixelWidth)), height = CGFloat(max(1, file.pixelHeight))
+        let x = bounds.width / width, y = bounds.height / height
+        let ratio = fit ? min(x, y) : max(x, y)
+        return .covering(max(width, height) * ratio * displayScale)
+    }
+
     var body: some View {
         GeometryReader { proxy in
+            let size = tier(in: proxy.size)
+            let request = Request(hash: file.hash, generation: cache.generation, size: size)
             ZStack {
                 Ink.weak
-                if let image {
-                    Image(nsImage: image).resizable().interpolation(.high)
+                // A live resize may cross a size tier. Keep the current photo
+                // until its replacement arrives, but never across a cache purge.
+                if let displayed, displayed.request.hash == request.hash,
+                   displayed.request.generation == request.generation {
+                    Image(nsImage: displayed.image).resizable().interpolation(.high)
                         .aspectRatio(contentMode: fit ? .fit : .fill)
                         .frame(width: proxy.size.width, height: proxy.size.height)
                         .clipped()
@@ -279,27 +321,25 @@ struct Photo: View {
                     Image(systemName: "photo").foregroundStyle(Ink.secondary.opacity(0.5))
                 }
             }.frame(width: proxy.size.width, height: proxy.size.height)
-        }
-        .task(id: file.hash + String(cache.generation)) {
-            failed = false
-            if let cached = Thumbnails.shared.cached(file) {
-                image = cached
-            } else {
-                image = nil
-                let result = await Thumbnails.shared.load(file, in: paths)
+            .task(id: request) {
+                failed = false
+                if displayed?.request.hash != request.hash || displayed?.request.generation != request.generation {
+                    displayed = nil
+                }
+                let result = await cache.load(file, in: paths, size: size)
                 guard !Task.isCancelled else { return }
-                image = result
-            }
-            failed = image == nil
-            if fullSize, !Task.isCancelled,
-                let cg = await Task.detached(
-                    priority: .userInitiated, operation: { Media.thumbnail(paths.url(file), maxPixels: 3000) }
-                ).value
-            {
-                guard !Task.isCancelled else { return }
-                image = NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
+                displayed = result.map { (request, $0) }
+                failed = result == nil
+                if fullSize, !Task.isCancelled,
+                    let cg = await Task.detached(
+                        priority: .userInitiated, operation: { Media.thumbnail(paths.url(file), maxPixels: 3000) }
+                    ).value
+                {
+                    guard !Task.isCancelled else { return }
+                    displayed = (request, NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height)))
+                }
             }
         }
-        .onDisappear { image = nil }
+        .onDisappear { displayed = nil }
     }
 }

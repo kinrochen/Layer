@@ -197,10 +197,24 @@ extension AppDelegate {
         try trayCheck(a.height > 390 && b.height > 210 && !a.intersects(b), "旧卡片尺寸错误 \(a), \(b)")
         try trayCheck(model.state.cards[pic.id]?.placement == legacy[pic.id], "浏览修改了原始位置")
         let webPreview = await FilePreviews.shared.load(web)
+        let compact = await FilePreviews.shared.load(pic, compact: true)
         let photo = await FilePreviews.shared.load(pic)
         try trayCheck(webPreview?.heading == "Layer" && webPreview?.subtitle == "屏幕边缘的私人空间", "网页标题解析异常")
         try trayCheck(webPreview?.text?.hasPrefix("把散落在不同应用") == true, "正文没有跳过目录")
         try trayCheck(webPreview?.image != nil && photo?.image != nil, "封面或照片加载失败")
+        try trayCheck((compact?.image?.height ?? .max) <= 256 && (photo?.image?.height ?? 0) > 768,
+                      "小图尺寸超限或替代了工作台预览")
+        let temporary = LibraryPaths(root: root.appendingPathComponent("ThumbnailQA"))
+        try temporary.prepare()
+        let (imageFile, data) = try Media.inspect(Data(contentsOf: picture), bitmap: true)
+        try data.write(to: temporary.url(imageFile))
+        let icon = await Thumbnails.shared.load(imageFile, in: temporary, size: .icon)
+        try trayCheck((icon?.size.height ?? .infinity) <= 192 && !FileManager.default.fileExists(
+            atPath: temporary.thumbnail(imageFile).path), "小图占用了大图缓存")
+        let regular = await Thumbnails.shared.load(imageFile, in: temporary)
+        try trayCheck((regular?.size.height ?? 0) > 768 && (Media.pixelSize(temporary.thumbnail(imageFile))?.height ?? 0) > 768,
+                      "大图预览被低分辨率缓存覆盖")
+        print("QA cards compact reference, local image tiers and full disk thumbnail passed")
         try trayCheck(abs(tray.frame.maxY - before.maxY) <= 1, "添加内容后没有保留顶部位置")
         try await trayShot("03-tray-files", window: tray, root: root)
         let cardTarget = hit(CGPoint(x: 90, y: tray.frame.height - 128))
@@ -221,6 +235,25 @@ extension AppDelegate {
         guard let canvas = model.canvas else { throw LayerError("画布未能装入") }
         for _ in 0..<60 where !canvas.hasArtwork(web.id) || !canvas.hasArtwork(pic.id) { try await waitForTray(40) }
         try trayCheck(canvas.hasArtwork(web.id) && canvas.hasArtwork(pic.id), "画布无文件预览")
+        let previousCamera = model.camera
+        let center = CGPoint(x: canvas.bounds.midX, y: canvas.bounds.midY)
+        guard let photoFrame = model.items.first(where: { $0.id == pic.id })?.placement?.rect else {
+            throw LayerError("找不到照片位置")
+        }
+        model.camera = Camera(x: center.x - photoFrame.midX * 0.5, y: center.y - photoFrame.midY * 0.5, zoom: 0.5)
+        canvas.invalidateAppearance()
+        try await waitForTray(100)
+        canvas.displayIfNeeded()
+        let overview = canvas.departureTile(pic.id)?.width ?? 0
+        model.camera = Camera(x: center.x - photoFrame.midX, y: center.y - photoFrame.midY)
+        try await waitForTray(100)
+        canvas.displayIfNeeded()
+        let detail = canvas.departureTile(pic.id)?.width ?? 0
+        try trayCheck(abs(CGFloat(overview) - photoFrame.width) < 2
+                      && abs(CGFloat(detail) - photoFrame.width * board.backingScaleFactor) < 2,
+                      "缩放后未恢复图片清晰度，概览 \(overview)，原始大小 \(detail)")
+        model.camera = previousCamera
+        print("QA cards overview and detail pixels=\(overview)/\(detail) passed")
         print("QA cards legacy WebP \(a) and HTML \(b), title, excerpt and cover passed")
         model.arrange(.grid)
         try await waitForTray()
